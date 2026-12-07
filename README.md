@@ -1,4 +1,4 @@
-# orquestra
+# orchestra
 
 Uma ferramenta para fazer várias IAs trabalharem juntas numa mesma tarefa.
 
