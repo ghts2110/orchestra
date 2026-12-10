@@ -2,12 +2,13 @@
 # Hook PostToolUse (Bash) do Claude Code: quando o Claude abre um PR com
 # `gh pr create`, aciona o Codex para revisar esse PR.
 #
-# - Dentro do tmux: abre um painel novo com uma sessão interativa do Codex.
-# - Fora do tmux: roda `codex exec` em background e grava o log em
-#   $TMPDIR/orchestra-codex-review-<n>.log.
+# - Dentro do tmux: roda o review num painel novo.
+# - Fora do tmux: roda em background e grava o log em
+#   $TMPDIR/orchestra-codex-review/pr-<n>-<stamp>.log.
 #
-# O Codex só revisa e reporta; não altera código nem posta comentários
-# (comentários inline ficam para a issue #3).
+# O Codex só revisa (não altera código); o review é publicado no PR com
+# comentários inline por codex-review-run.sh, que ao final grava
+# $TMPDIR/orchestra-codex-review/pr-<n>.ready com a URL do review.
 
 set -uo pipefail
 
@@ -41,17 +42,14 @@ log="$dir/pr-$pr_num-$stamp.log"
   echo; echo '---- DIFF ----'; gh pr diff "$pr_url"
 } >"$ctx" 2>&1 || true
 
-# Sem perguntas: nunca pede aprovação; sandbox somente leitura (sem rede/escrita).
-# Tudo o que o Codex precisa já está em $ctx.
-flags="-a never -s read-only"
-
-prompt="Revise o PR $pr_url. Descrição, issues vinculadas e diff estão em $ctx (leia o arquivo; não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. Procure bugs, regressões, casos de borda e desvios do que o PR/issue pede. Responda com uma lista de apontamentos (arquivo:linha, problema, sugestão), do mais grave ao menos grave. Apenas revise: não altere arquivos, não faça commit e não poste comentários no PR."
-printf '%s' "$prompt" >"$dir/pr-$pr_num-$stamp.prompt"
+# O review em si (Codex sem rede/aprovação + publicação inline) está em
+# codex-review-run.sh.
+run="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-review-run.sh"
 
 if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; then
-  tmux split-window -d -h -t "$TMUX_PANE" -c "$cwd" "bash -lc 'codex $flags \"\$(cat \"$dir/pr-$pr_num-$stamp.prompt\")\"'"
+  tmux split-window -d -h -t "$TMUX_PANE" -c "$cwd" "bash -lc '\"$run\" \"$pr_url\" \"$ctx\" \"$cwd\" \"$dir\" \"$stamp\"; echo; read -n1 -p \"fim — tecle algo\"'"
 else
-  (cd "$cwd" && nohup codex -a never -s read-only exec "$prompt" </dev/null >"$log" 2>&1 &)
+  nohup "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" </dev/null >"$log" 2>&1 &
   echo "Codex acionado para revisar $pr_url (log: $log)" >&2
 fi
 exit 0
