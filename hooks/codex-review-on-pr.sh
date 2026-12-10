@@ -49,7 +49,10 @@ if [[ -z "${manual:-}" ]]; then
       # `cd outro-repo && gh pr create`); senão, só a global.
       slug="${pr_url#https://github.com/}"; slug="${slug%/pull/*}"
       scope=--global
-      git -C "${cwd:-$PWD}" remote -v 2>/dev/null | grep -qiE "github\.com[:/]${slug}(\.git)?[[:space:]]" && scope=--includes
+      while read -r _ url _; do
+        url="${url%.git}"; url="${url#*github.com[:/]}"
+        [[ "$(tr '[:upper:]' '[:lower:]' <<<"$url")" == "$(tr '[:upper:]' '[:lower:]' <<<"$slug")" ]] && { scope=--includes; break; }
+      done < <(git -C "${cwd:-$PWD}" remote -v 2>/dev/null | grep -i 'github\.com')
       [[ "$(git -C "${cwd:-$PWD}" config $scope --type=bool --get orchestra.codexReview 2>/dev/null)" == true ]] || exit 0 ;;
   esac
 fi
