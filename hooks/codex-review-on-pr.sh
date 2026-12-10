@@ -13,15 +13,20 @@
 set -uo pipefail
 
 command -v jq >/dev/null || exit 0
-input="$(cat)"
-cmd="$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null || true)"
-out="$(jq -r '.tool_response | if type == "string" then . else (.stdout // .output // "") end' <<<"$input" 2>/dev/null || true)"
-cwd="$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null || true)"
+if [[ "${1:-}" =~ ^https://github\.com/[^/]+/[^/]+/pull/[0-9]+$ ]]; then
+  # Uso manual (ex.: /avaliar-review devolvendo o PR ao Codex): `codex-review-on-pr.sh <pr_url>`.
+  pr_url="$1"; cwd="$PWD"
+else
+  input="$(cat)"
+  cmd="$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null || true)"
+  out="$(jq -r '.tool_response | if type == "string" then . else (.stdout // .output // "") end' <<<"$input" 2>/dev/null || true)"
+  cwd="$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null || true)"
 
-# Só reage a `gh pr create` (ignora --help/--web e qualquer outro comando).
-[[ "$cmd" =~ (^|[[:space:];\&|])gh([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr[[:space:]]+create ]] || exit 0
+  # Só reage a `gh pr create` (ignora --help/--web e qualquer outro comando).
+  [[ "$cmd" =~ (^|[[:space:];\&|])gh([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr[[:space:]]+create ]] || exit 0
 
-pr_url="$(grep -Eo 'https://github\.com/[^/[:space:]]+/[^/[:space:]]+/pull/[0-9]+' <<<"$out" | tail -n1 || true)"
+  pr_url="$(grep -Eo 'https://github\.com/[^/[:space:]]+/[^/[:space:]]+/pull/[0-9]+' <<<"$out" | tail -n1 || true)"
+fi
 [[ -n "$pr_url" ]] || exit 0
 
 command -v codex >/dev/null || { echo "codex não encontrado no PATH; review não disparado" >&2; exit 0; }
