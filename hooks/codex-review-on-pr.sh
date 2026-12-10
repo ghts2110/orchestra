@@ -15,7 +15,7 @@ set -uo pipefail
 command -v jq >/dev/null || exit 0
 if [[ "${1:-}" =~ ^https://github\.com/[^/]+/[^/]+/pull/[0-9]+$ ]]; then
   # Uso manual (ex.: /avaliar-review devolvendo o PR ao Codex): `codex-review-on-pr.sh <pr_url>`.
-  pr_url="$1"; cwd="$PWD"
+  pr_url="$1"; cwd="$PWD"; manual=1
 elif [[ $# -gt 0 ]]; then
   echo "uso: codex-review-on-pr.sh [https://github.com/<dono>/<repo>/pull/<n>]" >&2; exit 1
 else
@@ -73,5 +73,15 @@ if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; th
 else
   nohup "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha" </dev/null >"$log" 2>&1 &
   echo "Codex acionado para revisar $pr_url (log: $log)" >&2
+fi
+
+# Avisa o Claude como ser reacionado quando o review sair, sem ficar consultando:
+# rodar o wait em background (ao terminar, o Claude é reacionado com a saída dele).
+wait_cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-review-wait.sh $pr_url $stamp"
+msg="Review do Codex disparado para $pr_url (execução $stamp). Para ser avisado sem gastar tokens, rode em background (Bash com run_in_background): $wait_cmd — quando ele terminar, rode /avaliar-review $pr_url."
+if [[ -n "${manual:-}" ]]; then
+  echo "$msg"
+else
+  jq -n --arg c "$msg" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $c}}'
 fi
 exit 0
