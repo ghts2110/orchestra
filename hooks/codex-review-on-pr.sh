@@ -9,6 +9,13 @@
 # O Codex só revisa (não altera código); o review é publicado no PR com
 # comentários inline por codex-review-run.sh, que ao final grava
 # $TMPDIR/orchestra-codex-review/<dono>_<repo>-pr-<n>-<stamp>.ready com a URL do review.
+#
+# Desligado por padrão. Para ligar (a primeira que estiver definida vence):
+#   1. env ORCHESTRA_CODEX_REVIEW=1|0 (também aceita true/false/on/off);
+#   2. git config do repositório:  git config orchestra.codexReview true
+#   3. git config global:          git config --global orchestra.codexReview true
+# Desligado ou sem configuração: não faz nada. Para usar em outro repositório,
+# registre este hook no ~/.claude/settings.json (ver README).
 
 set -uo pipefail
 
@@ -30,6 +37,16 @@ else
   pr_url="$(grep -Eo 'https://github\.com/[^/[:space:]]+/[^/[:space:]]+/pull/[0-9]+' <<<"$out" | tail -n1 || true)"
 fi
 [[ -n "$pr_url" ]] || exit 0
+
+# Gate: o review automático só roda onde foi habilitado (o uso manual passa direto).
+if [[ -z "${manual:-}" ]]; then
+  enabled="${ORCHESTRA_CODEX_REVIEW:-}"
+  case "$(tr '[:upper:]' '[:lower:]' <<<"$enabled")" in
+    1|true|yes|on) ;;
+    0|false|no|off) exit 0 ;;
+    *) [[ "$(git -C "${cwd:-$PWD}" config --type=bool --get orchestra.codexReview 2>/dev/null)" == true ]] || exit 0 ;;
+  esac
+fi
 
 command -v codex >/dev/null || { echo "codex não encontrado no PATH; review não disparado" >&2; exit 0; }
 
