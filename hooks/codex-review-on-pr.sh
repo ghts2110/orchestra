@@ -13,15 +13,22 @@
 set -uo pipefail
 
 command -v jq >/dev/null || exit 0
-input="$(cat)"
-cmd="$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null || true)"
-out="$(jq -r '.tool_response | if type == "string" then . else (.stdout // .output // "") end' <<<"$input" 2>/dev/null || true)"
-cwd="$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null || true)"
+if [[ "${1:-}" =~ ^https://github\.com/[^/]+/[^/]+/pull/[0-9]+$ ]]; then
+  # Uso manual (ex.: /avaliar-review devolvendo o PR ao Codex): `codex-review-on-pr.sh <pr_url>`.
+  pr_url="$1"; cwd="$PWD"; manual=1
+elif [[ $# -gt 0 ]]; then
+  echo "uso: codex-review-on-pr.sh [https://github.com/<dono>/<repo>/pull/<n>]" >&2; exit 1
+else
+  input="$(cat)"
+  cmd="$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null || true)"
+  out="$(jq -r '.tool_response | if type == "string" then . else (.stdout // .output // "") end' <<<"$input" 2>/dev/null || true)"
+  cwd="$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null || true)"
 
-# Só reage a `gh pr create` (ignora --help/--web e qualquer outro comando).
-[[ "$cmd" =~ (^|[[:space:];\&|])gh([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr[[:space:]]+create ]] || exit 0
+  # Só reage a `gh pr create` (ignora --help/--web e qualquer outro comando).
+  [[ "$cmd" =~ (^|[[:space:];\&|])gh([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr[[:space:]]+create ]] || exit 0
 
-pr_url="$(grep -Eo 'https://github\.com/[^/[:space:]]+/[^/[:space:]]+/pull/[0-9]+' <<<"$out" | tail -n1 || true)"
+  pr_url="$(grep -Eo 'https://github\.com/[^/[:space:]]+/[^/[:space:]]+/pull/[0-9]+' <<<"$out" | tail -n1 || true)"
+fi
 [[ -n "$pr_url" ]] || exit 0
 
 command -v codex >/dev/null || { echo "codex não encontrado no PATH; review não disparado" >&2; exit 0; }
@@ -48,6 +55,9 @@ diff="$(gh pr diff "$pr_url" 2>&1)" || fail "falha ao coletar o diff do PR $pr_u
   for n in $(gh pr view "$pr_url" --json closingIssuesReferences -q '.closingIssuesReferences[].number' 2>/dev/null); do
     echo; echo "---- ISSUE #$n ----"; gh issue view "$n" --repo "$repo" --json title,body,comments -q '"# " + .title + "\n\n" + .body + "\n\n" + ([.comments[] | "@" + .author.login + ": " + .body] | join("\n\n"))'
   done
+  # Comentários inline e respostas (ex.: justificativas de discordância do Claude), pro Codex não reabrir o que já foi respondido.
+  inline="$(gh api --paginate "repos/$repo/pulls/$pr_num/comments" -q '.[] | "@" + .user.login + " em " + .path + ":" + ((.line // .original_line) | tostring) + (if .in_reply_to_id then " (resposta ao #" + (.in_reply_to_id | tostring) + ")" else " (#" + (.id | tostring) + ")" end) + ": " + .body' 2>/dev/null || true)"
+  [[ -z "$inline" ]] || { echo; echo "---- COMENTÁRIOS INLINE E RESPOSTAS ----"; printf '%s\n' "$inline"; }
   echo; echo '---- DIFF ----'; printf '%s\n' "$diff"
 } >"$ctx" 2>&1 || true
 
@@ -63,5 +73,15 @@ if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; th
 else
   nohup "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha" </dev/null >"$log" 2>&1 &
   echo "Codex acionado para revisar $pr_url (log: $log)" >&2
+fi
+
+# Avisa o Claude como ser reacionado quando o review sair, sem ficar consultando:
+# rodar o wait em background (ao terminar, o Claude é reacionado com a saída dele).
+wait_cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-review-wait.sh $pr_url $stamp"
+msg="Review do Codex disparado para $pr_url (execução $stamp). Para ser avisado sem gastar tokens, rode em background (Bash com run_in_background): $wait_cmd — quando ele terminar com \"ok\", rode /avaliar-review $pr_url passando a URL do review impressa por ele (3º argumento de codex-review-threads.sh); com \"erro\" ou tempo esgotado, avise o usuário."
+if [[ -n "${manual:-}" ]]; then
+  echo "$msg"
+else
+  jq -n --arg c "$msg" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $c}}'
 fi
 exit 0
