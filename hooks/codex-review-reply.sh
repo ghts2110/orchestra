@@ -12,4 +12,6 @@ else
 fi
 # texto "-" lê do stdin (evita problemas de quoting com crases/$/aspas).
 [[ "$body" == "-" ]] && body="$(cat)"
+# Marcador oculto: é ele que o threads.sh usa pra saber que o apontamento já foi avaliado.
+body="$body"$'\n\n<!-- orchestra-avaliado -->'
 gh api "repos/$repo/pulls/$num/comments/$cid/replies" -f body="$body" -q .html_url

@@ -78,7 +78,7 @@ fi
 # Avisa o Claude como ser reacionado quando o review sair, sem ficar consultando:
 # rodar o wait em background (ao terminar, o Claude é reacionado com a saída dele).
 wait_cmd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-review-wait.sh $pr_url $stamp"
-msg="Review do Codex disparado para $pr_url (execução $stamp). Para ser avisado sem gastar tokens, rode em background (Bash com run_in_background): $wait_cmd — quando ele terminar, rode /avaliar-review $pr_url."
+msg="Review do Codex disparado para $pr_url (execução $stamp). Para ser avisado sem gastar tokens, rode em background (Bash com run_in_background): $wait_cmd — quando ele terminar com \"ok\", rode /avaliar-review $pr_url passando a URL do review impressa por ele (3º argumento de codex-review-threads.sh); com \"erro\" ou tempo esgotado, avise o usuário."
 if [[ -n "${manual:-}" ]]; then
   echo "$msg"
 else

@@ -30,5 +30,5 @@ gh api --paginate "repos/$repo/pulls/$num/comments" | jq -s --argjson r "$review
   inline_fallback: ($r.body | test("\n- `[^`]+:[0-9]+` — ")),
   comments: ((add // []) as $all
     | $all | map(select(.pull_request_review_id == $rid and .in_reply_to_id == null))
-    | map(. as $c | {id, path, line: (.line // .original_line), body, replied: ($all | any(.in_reply_to_id == $c.id))}))
+    | map(. as $c | {id, path, line: (.line // .original_line), body, replied: ($all | any(.in_reply_to_id == $c.id and (.body | contains("<!-- orchestra-avaliado -->"))))}))
 }'
