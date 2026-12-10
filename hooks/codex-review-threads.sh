@@ -22,5 +22,8 @@ rid="$(jq -r .id <<<"$review")"
 gh api --paginate "repos/$repo/pulls/$num/comments" | jq -s --argjson r "$review" --argjson rid "$rid" '{
   review_url: $r.html_url,
   summary: $r.body,
-  comments: (add // []) | map(select(.pull_request_review_id == $rid and .in_reply_to_id == null)) | map({id, path, line: (.line // .original_line), body})
+  commit_id: $r.commit_id,
+  comments: ((add // []) as $all
+    | $all | map(select(.pull_request_review_id == $rid and .in_reply_to_id == null))
+    | map(. as $c | {id, path, line: (.line // .original_line), body, replied: ($all | any(.in_reply_to_id == $c.id))}))
 }'

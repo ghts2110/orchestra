@@ -16,6 +16,8 @@ command -v jq >/dev/null || exit 0
 if [[ "${1:-}" =~ ^https://github\.com/[^/]+/[^/]+/pull/[0-9]+$ ]]; then
   # Uso manual (ex.: /avaliar-review devolvendo o PR ao Codex): `codex-review-on-pr.sh <pr_url>`.
   pr_url="$1"; cwd="$PWD"
+elif [[ $# -gt 0 ]]; then
+  echo "uso: codex-review-on-pr.sh [https://github.com/<dono>/<repo>/pull/<n>]" >&2; exit 1
 else
   input="$(cat)"
   cmd="$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null || true)"
@@ -53,6 +55,9 @@ diff="$(gh pr diff "$pr_url" 2>&1)" || fail "falha ao coletar o diff do PR $pr_u
   for n in $(gh pr view "$pr_url" --json closingIssuesReferences -q '.closingIssuesReferences[].number' 2>/dev/null); do
     echo; echo "---- ISSUE #$n ----"; gh issue view "$n" --repo "$repo" --json title,body,comments -q '"# " + .title + "\n\n" + .body + "\n\n" + ([.comments[] | "@" + .author.login + ": " + .body] | join("\n\n"))'
   done
+  # Comentários inline e respostas (ex.: justificativas de discordância do Claude), pro Codex não reabrir o que já foi respondido.
+  inline="$(gh api --paginate "repos/$repo/pulls/$pr_num/comments" -q '.[] | "@" + .user.login + " em " + .path + ":" + ((.line // .original_line) | tostring) + (if .in_reply_to_id then " (resposta ao #" + (.in_reply_to_id | tostring) + ")" else " (#" + (.id | tostring) + ")" end) + ": " + .body' 2>/dev/null || true)"
+  [[ -z "$inline" ]] || { echo; echo "---- COMENTÁRIOS INLINE E RESPOSTAS ----"; printf '%s\n' "$inline"; }
   echo; echo '---- DIFF ----'; printf '%s\n' "$diff"
 } >"$ctx" 2>&1 || true
 
