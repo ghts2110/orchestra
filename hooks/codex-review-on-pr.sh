@@ -2,12 +2,13 @@
 # Hook PostToolUse (Bash) do Claude Code: quando o Claude abre um PR com
 # `gh pr create`, aciona o Codex para revisar esse PR.
 #
-# - Dentro do tmux: abre um painel novo com uma sessão interativa do Codex.
-# - Fora do tmux: roda `codex exec` em background e grava o log em
-#   $TMPDIR/orchestra-codex-review-<n>.log.
+# - Dentro do tmux: roda o review num painel novo.
+# - Fora do tmux: roda em background e grava o log em
+#   $TMPDIR/orchestra-codex-review/pr-<n>-<stamp>.log.
 #
-# O Codex só revisa e reporta; não altera código nem posta comentários
-# (comentários inline ficam para a issue #3).
+# O Codex só revisa (não altera código); o review é publicado no PR com
+# comentários inline por codex-review-run.sh, que ao final grava
+# $TMPDIR/orchestra-codex-review/<dono>_<repo>-pr-<n>-<stamp>.ready com a URL do review.
 
 set -uo pipefail
 
@@ -32,26 +33,35 @@ mkdir -p "$dir"
 stamp="$(date +%Y%m%d-%H%M%S)"
 ctx="$dir/pr-$pr_num-$stamp.md"
 log="$dir/pr-$pr_num-$stamp.log"
+repo="${pr_url#https://github.com/}"; repo="${repo%/pull/*}"
+ready="$dir/${repo//\//_}-pr-$pr_num-$stamp.ready"
+fail() { printf 'erro %s\n%s\n' "$stamp" "$1" >"$ready"; echo "$1" >&2; exit 0; }
+
 # O sandbox do Codex pode não ter rede: o hook busca descrição e diff antes.
+# O SHA é capturado junto com o diff e usado na publicação, para os números de
+# linha dos comentários valerem para o commit revisado.
+sha="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)" && [[ -n "$sha" ]] || fail "não consegui obter o commit do PR $pr_url"
+diff="$(gh pr diff "$pr_url" 2>&1)" || fail "falha ao coletar o diff do PR $pr_url: $diff"
 {
-  gh pr view "$pr_url" --comments
+  # --json: o texto padrão de `gh pr/issue view` falha (GraphQL de projects) e vinha vazio.
+  gh pr view "$pr_url" --json title,body,comments -q '"# " + .title + "\n\n" + .body + "\n\n" + ([.comments[] | "@" + .author.login + ": " + .body] | join("\n\n"))'
   for n in $(gh pr view "$pr_url" --json closingIssuesReferences -q '.closingIssuesReferences[].number' 2>/dev/null); do
-    echo; echo "---- ISSUE #$n ----"; gh issue view "$n" --repo "${pr_url%/pull/*}" --comments
+    echo; echo "---- ISSUE #$n ----"; gh issue view "$n" --repo "$repo" --json title,body,comments -q '"# " + .title + "\n\n" + .body + "\n\n" + ([.comments[] | "@" + .author.login + ": " + .body] | join("\n\n"))'
   done
-  echo; echo '---- DIFF ----'; gh pr diff "$pr_url"
+  echo; echo '---- DIFF ----'; printf '%s\n' "$diff"
 } >"$ctx" 2>&1 || true
 
-# Sem perguntas: nunca pede aprovação; sandbox somente leitura (sem rede/escrita).
-# Tudo o que o Codex precisa já está em $ctx.
-flags="-a never -s read-only"
-
-prompt="Revise o PR $pr_url. Descrição, issues vinculadas e diff estão em $ctx (leia o arquivo; não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. Procure bugs, regressões, casos de borda e desvios do que o PR/issue pede. Responda com uma lista de apontamentos (arquivo:linha, problema, sugestão), do mais grave ao menos grave. Apenas revise: não altere arquivos, não faça commit e não poste comentários no PR."
-printf '%s' "$prompt" >"$dir/pr-$pr_num-$stamp.prompt"
+# O review em si (Codex sem rede/aprovação + publicação inline) está em
+# codex-review-run.sh.
+run="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-review-run.sh"
 
 if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; then
-  tmux split-window -d -h -t "$TMUX_PANE" -c "$cwd" "bash -lc 'codex $flags \"\$(cat \"$dir/pr-$pr_num-$stamp.prompt\")\"'"
+  printf -v cmd '%q ' "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha"
+  # O tmux usa o shell padrão do usuário (zsh não tem `read -n1`): força bash.
+  printf -v inner '%s; echo; read -rn1 -p "fim — tecle algo"' "$cmd"
+  tmux split-window -d -h -t "$TMUX_PANE" -c "$cwd" "bash -c $(printf %q "$inner")"
 else
-  (cd "$cwd" && nohup codex -a never -s read-only exec "$prompt" </dev/null >"$log" 2>&1 &)
+  nohup "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha" </dev/null >"$log" 2>&1 &
   echo "Codex acionado para revisar $pr_url (log: $log)" >&2
 fi
 exit 0
