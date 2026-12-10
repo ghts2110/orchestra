@@ -2,22 +2,21 @@
 # Roda o Codex sobre um PR e publica o resultado como review do GitHub, com
 # comentários inline nas linhas relevantes. Chamado por codex-review-on-pr.sh.
 #
-# Uso: codex-review-run.sh <pr_url> <contexto.md> <cwd> <dir-de-trabalho> <stamp>
+# Uso: codex-review-run.sh <pr_url> <contexto.md> <cwd> <dir-de-trabalho> <stamp> <sha>
 #
 # O Codex roda sem rede (sandbox somente leitura) e só devolve JSON
 # (hooks/review-schema.json); quem posta no PR é este script, via `gh`.
-# Ao terminar grava <dir>/pr-<n>.ready (sinal pro Claude): 1ª linha "ok <stamp>" ou
+# Ao terminar grava <dir>/<dono>_<repo>-pr-<n>-<stamp>.ready (sinal pro Claude): 1ª linha "ok <stamp>" ou
 # "erro <stamp>", 2ª linha a URL do review ou o motivo da falha.
 
 set -uo pipefail
 
-pr_url="${1:?uso: codex-review-run.sh <pr_url> <ctx> <cwd> <dir> <stamp>}" ctx="${2:?}" cwd="${3:?}" dir="${4:?}" stamp="${5:?}"
+pr_url="${1:?uso: codex-review-run.sh <pr_url> <ctx> <cwd> <dir> <stamp> <sha>}" ctx="${2:?}" cwd="${3:?}" dir="${4:?}" stamp="${5:?}" sha="${6:?}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 pr_num="${pr_url##*/}"
 repo="${pr_url#https://github.com/}"; repo="${repo%/pull/*}"
 out="$dir/pr-$pr_num-$stamp.json"
-ready="$dir/pr-$pr_num.ready"
-rm -f "$ready"
+ready="$dir/${repo//\//_}-pr-$pr_num-$stamp.ready"
 trap '[[ -s "$ready" ]] || printf "erro %s\nreview não publicado (veja o log)\n" "$stamp" >"$ready"' EXIT
 
 prompt="Revise o PR $pr_url. Descrição, issues vinculadas e diff estão em $ctx (leia o arquivo; não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. Procure bugs, regressões, casos de borda e desvios do que o PR/issue pede. Responda apenas no formato JSON pedido: 'summary' é um resumo curto do review (diga se não há problemas); cada item de 'comments' é um apontamento com 'path' (caminho relativo à raiz do repo), 'line' (número da linha no arquivo NOVO, que precisa estar dentro do diff) e 'body' (problema e sugestão, em pt-br). Ordene do mais grave ao menos grave e não invente apontamentos: sem problemas, 'comments' vazio. Apenas revise: não altere arquivos, não faça commit e não poste nada no PR."
@@ -25,7 +24,6 @@ prompt="Revise o PR $pr_url. Descrição, issues vinculadas e diff estão em $ct
 (cd "$cwd" && codex -a never -s read-only exec --output-schema "$here/review-schema.json" -o "$out" "$prompt" </dev/null) || { echo "Codex falhou; review não publicado" >&2; exit 1; }
 jq -e . "$out" >/dev/null 2>&1 || { echo "Codex não devolveu JSON válido ($out)" >&2; exit 1; }
 
-sha="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid)" && [[ -n "$sha" ]] || { echo "Falha ao obter o commit do PR" >&2; exit 1; }
 jq -e '(.comments | type) == "array"' "$out" >/dev/null || { echo "JSON sem comments" >&2; exit 1; }
 n="$(jq '.comments | length' "$out")"
 header="🤖 **Review do Codex** — $n apontamento(s)."
