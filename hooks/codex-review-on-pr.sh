@@ -44,7 +44,13 @@ if [[ -z "${manual:-}" ]]; then
   case "$(tr '[:upper:]' '[:lower:]' <<<"$enabled")" in
     1|true|yes|on) ;;
     0|false|no|off) exit 0 ;;
-    *) [[ "$(git -C "${cwd:-$PWD}" config --type=bool --get orchestra.codexReview 2>/dev/null)" == true ]] || exit 0 ;;
+    *)
+      # Só vale a config local se o cwd for mesmo o repositório do PR (o comando pode ter feito
+      # `cd outro-repo && gh pr create`); senão, só a global.
+      slug="${pr_url#https://github.com/}"; slug="${slug%/pull/*}"
+      scope=--global
+      git -C "${cwd:-$PWD}" remote -v 2>/dev/null | grep -qiE "github\.com[:/]${slug}(\.git)?[[:space:]]" && scope=--includes
+      [[ "$(git -C "${cwd:-$PWD}" config $scope --type=bool --get orchestra.codexReview 2>/dev/null)" == true ]] || exit 0 ;;
   esac
 fi
 

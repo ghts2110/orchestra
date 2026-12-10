@@ -18,7 +18,7 @@ Ao abrir um PR com `gh pr create`, o hook `hooks/codex-review-on-pr.sh` aciona o
 - global (todos os repositórios): `git config --global orchestra.codexReview true`
 - sobrescreve os dois: `ORCHESTRA_CODEX_REVIEW=1` (liga) ou `=0` (desliga). Precisa estar no ambiente do Claude Code (ex.: `env` do `settings.json`), não só num `export` do shell
 
-Desligar: `git config orchestra.codexReview false` (ou `--unset`).
+Desligar num repositório: `git config orchestra.codexReview false`. O `--unset` só remove a config local e volta a herdar a global (que, se estiver `true`, mantém ligado).
 
 Para usar em outro repositório sem copiar o hook, registre-o uma vez no `~/.claude/settings.json`, apontando para o caminho deste clone:
 
