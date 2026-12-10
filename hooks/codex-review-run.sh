@@ -26,7 +26,9 @@ jq -e . "$out" >/dev/null 2>&1 || { echo "Codex não devolveu JSON válido ($out
 
 jq -e '(.comments | type) == "array"' "$out" >/dev/null || { echo "JSON sem comments" >&2; exit 1; }
 n="$(jq '.comments | length' "$out")"
-header="🤖 **Review do Codex** — $n apontamento(s)."
+header="🤖 **Review do Codex** — $n apontamento(s).
+
+_São sugestões: nenhuma mudança é obrigatória, aplique só o que concordar._"
 
 # Review com comentários inline.
 payload="$(jq --arg sha "$sha" --arg h "$header" '{
