@@ -33,15 +33,25 @@ stamp="$(date +%Y%m%d-%H%M%S)"
 ctx="$dir/pr-$pr_num-$stamp.md"
 log="$dir/pr-$pr_num-$stamp.log"
 # O sandbox do Codex pode não ter rede: o hook busca descrição e diff antes.
-{ gh pr view "$pr_url" --comments; echo; echo '---- DIFF ----'; gh pr diff "$pr_url"; } >"$ctx" 2>&1 || true
+{
+  gh pr view "$pr_url" --comments
+  for n in $(gh pr view "$pr_url" --json closingIssuesReferences -q '.closingIssuesReferences[].number' 2>/dev/null); do
+    echo; echo "---- ISSUE #$n ----"; gh issue view "$n" --repo "${pr_url%/pull/*}" --comments
+  done
+  echo; echo '---- DIFF ----'; gh pr diff "$pr_url"
+} >"$ctx" 2>&1 || true
 
-prompt="Revise o PR $pr_url. Descrição e diff estão em $ctx (leia o arquivo); leia o código ao redor no repositório quando precisar. Procure bugs, regressões, casos de borda e desvios do que o PR/issue pede. Responda com uma lista de apontamentos (arquivo:linha, problema, sugestão), do mais grave ao menos grave. Apenas revise: não altere arquivos, não faça commit e não poste comentários no PR."
+# Sem perguntas: nunca pede aprovação; sandbox somente leitura (sem rede/escrita).
+# Tudo o que o Codex precisa já está em $ctx.
+flags="-a never -s read-only"
+
+prompt="Revise o PR $pr_url. Descrição, issues vinculadas e diff estão em $ctx (leia o arquivo; não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. Procure bugs, regressões, casos de borda e desvios do que o PR/issue pede. Responda com uma lista de apontamentos (arquivo:linha, problema, sugestão), do mais grave ao menos grave. Apenas revise: não altere arquivos, não faça commit e não poste comentários no PR."
 printf '%s' "$prompt" >"$dir/pr-$pr_num-$stamp.prompt"
 
 if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; then
-  tmux split-window -d -h -t "$TMUX_PANE" -c "$cwd" "bash -lc 'codex \"\$(cat \"$dir/pr-$pr_num-$stamp.prompt\")\"'"
+  tmux split-window -d -h -t "$TMUX_PANE" -c "$cwd" "bash -lc 'codex $flags \"\$(cat \"$dir/pr-$pr_num-$stamp.prompt\")\"'"
 else
-  (cd "$cwd" && nohup codex exec "$prompt" </dev/null >"$log" 2>&1 &)
+  (cd "$cwd" && nohup codex -a never -s read-only exec "$prompt" </dev/null >"$log" 2>&1 &)
   echo "Codex acionado para revisar $pr_url (log: $log)" >&2
 fi
 exit 0
