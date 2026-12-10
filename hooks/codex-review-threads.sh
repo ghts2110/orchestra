@@ -25,6 +25,7 @@ review="$(jq --arg want "$want" 'map(select(.body | startswith("🤖 **Review do
 rid="$(jq -r .id <<<"$review")"
 round="$(jq --argjson rid "$rid" '[.[] | select(.body | startswith("🤖 **Review do Codex**"))] | map(.id) | index($rid) + 1' <<<"$reviews")"
 max_rounds="${ORCHESTRA_MAX_ROUNDS:-2}"
+[[ "$max_rounds" =~ ^[1-9][0-9]*$ ]] || { echo "ORCHESTRA_MAX_ROUNDS inválido ('$max_rounds'): use um inteiro positivo" >&2; exit 1; }
 
 # O endpoint por review não traz `line`; o geral traz (e `original_line` se o commit já mudou).
 gh api --paginate "repos/$repo/pulls/$num/comments" | jq -s --argjson r "$review" --argjson rid "$rid" --argjson round "$round" --argjson max "$max_rounds" '{
