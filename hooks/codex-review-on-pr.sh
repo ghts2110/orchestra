@@ -47,7 +47,8 @@ log="$dir/pr-$pr_num-$stamp.log"
 run="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-review-run.sh"
 
 if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; then
-  tmux split-window -d -h -t "$TMUX_PANE" -c "$cwd" "bash -lc '\"$run\" \"$pr_url\" \"$ctx\" \"$cwd\" \"$dir\" \"$stamp\"; echo; read -n1 -p \"fim — tecle algo\"'"
+  printf -v cmd '%q ' "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp"
+  tmux split-window -d -h -t "$TMUX_PANE" -c "$cwd" "$cmd; echo; read -rn1 -p 'fim — tecle algo'"
 else
   nohup "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" </dev/null >"$log" 2>&1 &
   echo "Codex acionado para revisar $pr_url (log: $log)" >&2
