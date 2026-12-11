@@ -29,7 +29,7 @@ jq -e . "$out" >/dev/null 2>&1 || { echo "Codex não devolveu JSON válido ($out
 
 jq -e '(.comments | type) == "array"' "$out" >/dev/null || { echo "JSON sem comments" >&2; exit 1; }
 # Ordena por severidade (alta > média > baixa), preservando a ordem dentro de cada uma.
-jq '.comments |= (to_entries | sort_by([({"alta":0,"média":1,"baixa":2}[.value.severity] // 3), .key]) | map(.value))' "$out" >"$out.sorted" && mv "$out.sorted" "$out"
+jq '.comments |= (to_entries | sort_by([({"alta":0,"média":1,"baixa":2}[.value.severity] // 3), .key]) | map(.value))' "$out" >"$out.sorted" && mv "$out.sorted" "$out" || { echo "Falha ao ordenar os apontamentos; review não publicado" >&2; exit 1; }
 # Balanço: "2 apontamentos (1 média, 1 baixa)" ou "nenhum apontamento".
 tally="$(jq -r '.comments as $c | if ($c|length) == 0 then "nenhum apontamento"
   else "\($c|length) apontamento\(if ($c|length) == 1 then "" else "s" end) (" +
