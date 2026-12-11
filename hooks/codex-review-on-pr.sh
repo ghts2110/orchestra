@@ -2,7 +2,7 @@
 # Hook PostToolUse (Bash) do Claude Code: quando o Claude abre um PR com
 # `gh pr create`, aciona o Codex para revisar esse PR.
 #
-# - Dentro do tmux: roda o review num painel novo.
+# - Dentro do tmux: roda o review numa janela nova (sem dividir o terminal do Claude).
 # - Fora do tmux: roda em background e grava o log em
 #   $TMPDIR/orchestra-codex-review/pr-<n>-<stamp>.log.
 #
@@ -98,7 +98,8 @@ if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; th
   printf -v inner 'for _ in $(seq 150); do [[ -n "$(tmux show -pqv @hive_ok 2>/dev/null)" ]] && break; sleep 0.1; done; %s; echo; read -rn1 -p "fim — tecle algo"' "$cmd"
   # Marca a sessão do Claude como "executa" (o Codex precisa de alguém em @de).
   tmux set -p -t "$TMUX_PANE" @papel executa 2>/dev/null
-  pane="$(tmux split-window -d -h -P -F '#{pane_id}' -t "$TMUX_PANE" -c "$cwd" "bash -c $(printf %q "$inner")")" || pane=""
+  sess="$(tmux display -p -t "$TMUX_PANE" '#{session_id}' 2>/dev/null)" && [[ -n "$sess" ]] || fail "pane do Claude ($TMUX_PANE) não existe mais; review não disparado"
+  pane="$(tmux new-window -d -n "codex-pr$pr_num" -P -F '#{pane_id}' -t "$sess:" -c "$cwd" "bash -c $(printf %q "$inner")")" || pane=""
   if [[ -n "$pane" ]]; then
     # Opções do hive. @ia vem antes de @conversa (o hive lê o agente ao listar o pane);
     # @topico_velho guarda o título atual, senão o título padrão do Codex esconde o @titulo.

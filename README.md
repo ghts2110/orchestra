@@ -60,7 +60,7 @@ No próprio orchestra o hook já está registrado em `.claude/settings.json`; n�
 
 ### Aparecer no hive
 
-Dentro do tmux, o pane do Codex nasce marcado para o hive (`@ia`, `@papel revisa`, `@de`, `@titulo`, `@modelo`, `@topico_velho` e, por último, `@conversa`, reservado em `@proxima`). A sessão do Claude que pediu o review é marcada com `@papel executa`. O `@status` do pane é `trabalhando` durante o review e `pronto` ao terminar (sucesso ou erro).
+Dentro do tmux, o review roda numa janela própria (o terminal do Claude não é dividido) e o pane do Codex nasce marcado para o hive (`@ia`, `@papel revisa`, `@de`, `@titulo`, `@modelo`, `@topico_velho` e, por último, `@conversa`, reservado em `@proxima`). A sessão do Claude que pediu o review é marcada com `@papel executa`. O `@status` do pane é `trabalhando` durante o review e `pronto` ao terminar (sucesso ou erro).
 
 ### Fluxo
 
