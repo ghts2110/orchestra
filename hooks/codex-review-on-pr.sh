@@ -94,8 +94,8 @@ run="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-review-run.sh"
 if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; then
   printf -v cmd '%q ' "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha"
   # O tmux usa o shell padrão do usuário (zsh não tem `read -n1`): força bash.
-  # O runner espera o hook marcar o pane (@hive_ok, até ~5s) antes de começar: título inicial e @status ficam consistentes.
-  printf -v inner 'for _ in $(seq 50); do [[ -n "$(tmux show -pqv @hive_ok 2>/dev/null)" ]] && break; sleep 0.1; done; %s; echo; read -rn1 -p "fim — tecle algo"' "$cmd"
+  # O runner espera o hook marcar o pane (@hive_ok, até ~15s, mais que os ~5s do lock do hook) antes de começar: título inicial e @status ficam consistentes.
+  printf -v inner 'for _ in $(seq 150); do [[ -n "$(tmux show -pqv @hive_ok 2>/dev/null)" ]] && break; sleep 0.1; done; %s; echo; read -rn1 -p "fim — tecle algo"' "$cmd"
   # Marca a sessão do Claude como "executa" (o Codex precisa de alguém em @de).
   tmux set -p -t "$TMUX_PANE" @papel executa 2>/dev/null
   pane="$(tmux split-window -d -h -P -F '#{pane_id}' -t "$TMUX_PANE" -c "$cwd" "bash -c $(printf %q "$inner")")" || pane=""
