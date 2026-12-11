@@ -9,10 +9,11 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["path", "line", "body"],
+        "required": ["path", "line", "severity", "body"],
         "properties": {
           "path": { "type": "string" },
           "line": { "type": "integer" },
+          "severity": { "type": "string", "enum": ["alta", "média", "baixa"] },
           "body": { "type": "string" }
         }
       }
