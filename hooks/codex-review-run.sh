@@ -22,22 +22,32 @@ hive=; [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null
 [[ -z "$hive" ]] || tmux set -p -t "$TMUX_PANE" @status trabalhando 2>/dev/null
 trap '[[ -s "$ready" ]] || printf "erro %s\nreview não publicado (veja o log)\n" "$stamp" >"$ready"; [[ -z "$hive" ]] || tmux set -p -t "$TMUX_PANE" @status pronto 2>/dev/null' EXIT
 
-prompt="Revise o PR $pr_url. Descrição, issues vinculadas e diff estão em $ctx (leia o arquivo; não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. Procure bugs, regressões, casos de borda e desvios do que o PR/issue pede. Responda apenas no formato JSON pedido: 'summary' é um resumo curto do review (diga se não há problemas); cada item de 'comments' é um apontamento com 'path' (caminho relativo à raiz do repo), 'line' (número da linha no arquivo NOVO, que precisa estar dentro do diff) e 'body' (problema e sugestão, em pt-br). Ordene do mais grave ao menos grave e não invente apontamentos: sem problemas, 'comments' vazio. Apenas revise: não altere arquivos, não faça commit e não poste nada no PR."
+prompt="Revise o PR $pr_url. Descrição, issues vinculadas e diff estão em $ctx (leia o arquivo; não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. Procure bugs, regressões, casos de borda e desvios do que o PR/issue pede. Responda apenas no formato JSON pedido: 'summary' é UMA frase só (diga se não há problemas); cada item de 'comments' é um apontamento com 'path' (caminho relativo à raiz do repo), 'line' (número da linha no arquivo NOVO, que precisa estar dentro do diff), 'severity' (alta, média ou baixa) e 'body' (em pt-br, no máximo 2 frases curtas: o problema com o efeito, e a correção; sem rodeios nem parágrafos). Ordene da severidade mais alta para a mais baixa e não invente apontamentos: sem problemas, 'comments' vazio. Apenas revise: não altere arquivos, não faça commit e não poste nada no PR."
 
-(cd "$cwd" && codex -a never -s read-only exec --output-schema "$here/review-schema.json" -o "$out" "$prompt" </dev/null) || { echo "Codex falhou; review não publicado" >&2; exit 1; }
+echo "Codex revisando o PR $pr_num..." >&2
+(cd "$cwd" && codex -a never -s read-only exec --output-schema "$here/review-schema.json" -o "$out" "$prompt" </dev/null >"$out.codex.log" 2>&1) || { tail -n 20 "$out.codex.log" >&2; echo "Codex falhou; review não publicado" >&2; exit 1; }
 jq -e . "$out" >/dev/null 2>&1 || { echo "Codex não devolveu JSON válido ($out)" >&2; exit 1; }
 
 jq -e '(.comments | type) == "array"' "$out" >/dev/null || { echo "JSON sem comments" >&2; exit 1; }
-n="$(jq '.comments | length' "$out")"
-header="🤖 **Review do Codex** — $n apontamento(s).
+# Ordena por severidade (alta > média > baixa), preservando a ordem dentro de cada uma.
+jq '.comments |= (to_entries | sort_by([({"alta":0,"média":1,"baixa":2}[.value.severity] // 3), .key]) | map(.value))' "$out" >"$out.sorted" && mv "$out.sorted" "$out" || { echo "Falha ao ordenar os apontamentos; review não publicado" >&2; exit 1; }
+# Balanço: "2 apontamentos (1 média, 1 baixa)" ou "nenhum apontamento".
+tally="$(jq -r '.comments as $c | if ($c|length) == 0 then "nenhum apontamento"
+  else "\($c|length) apontamento\(if ($c|length) == 1 then "" else "s" end) (" +
+    ([("alta","média","baixa") as $s | ($c | map(select(.severity == $s)) | length) as $k | select($k > 0) | "\($k) \($s)"] | join(", ")) + ")" end' "$out")"
+header="🤖 **Review do Codex** — $tally.
 
 _São sugestões: nenhuma mudança é obrigatória, aplique só o que concordar._"
+
+# Review legível no terminal: um apontamento por linha.
+jq -r '.summary, "", (.comments[] | "[\(.severity)] \(.path):\(.line) — \(.body | gsub("\\s*\n\\s*"; " "))")' "$out"
+echo; echo "$tally"
 
 # Review com comentários inline.
 payload="$(jq --arg sha "$sha" --arg h "$header" '{
   commit_id: $sha, event: "COMMENT",
   body: ($h + "\n\n" + .summary),
-  comments: [.comments[] | {path: (.path | ltrimstr("./")), line, side: "RIGHT", body}]
+  comments: [.comments[] | {path: (.path | ltrimstr("./")), line, side: "RIGHT", body: "**\(.severity)** — \(.body | gsub("\\s*\n\\s*"; " "))"}]
 }' "$out")"
 resp="$(gh api "repos/$repo/pulls/$pr_num/reviews" --input - <<<"$payload" 2>&1)" || {
   # Linha fora do diff faz o GitHub recusar o review inteiro: cai para um
@@ -46,7 +56,7 @@ resp="$(gh api "repos/$repo/pulls/$pr_num/reviews" --input - <<<"$payload" 2>&1)
   payload="$(jq --arg sha "$sha" --arg h "$header" '{
     commit_id: $sha, event: "COMMENT",
     body: ($h + "\n\n" + .summary + "\n\n" +
-      ([.comments[] | "- `\(.path):\(.line)` — \(.body)"] | join("\n")))
+      ([.comments[] | "- **\(.severity)** `\(.path):\(.line)` — \(.body | gsub("\\s*\n\\s*"; " "))"] | join("\n")))
   }' "$out")"
   resp="$(gh api "repos/$repo/pulls/$pr_num/reviews" --input - <<<"$payload")" || { echo "Falha ao publicar review" >&2; exit 1; }
 }
