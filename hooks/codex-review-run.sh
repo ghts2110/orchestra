@@ -46,7 +46,7 @@ echo; echo "$tally"
 payload="$(jq --arg sha "$sha" --arg h "$header" '{
   commit_id: $sha, event: "COMMENT",
   body: ($h + "\n\n" + .summary),
-  comments: [.comments[] | {path: (.path | ltrimstr("./")), line, side: "RIGHT", body: "**\(.severity)** — \(.body)"}]
+  comments: [.comments[] | {path: (.path | ltrimstr("./")), line, side: "RIGHT", body: "**\(.severity)** — \(.body | gsub("\\s*\n\\s*"; " "))"}]
 }' "$out")"
 resp="$(gh api "repos/$repo/pulls/$pr_num/reviews" --input - <<<"$payload" 2>&1)" || {
   # Linha fora do diff faz o GitHub recusar o review inteiro: cai para um
