@@ -95,7 +95,26 @@ if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; th
   printf -v cmd '%q ' "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha"
   # O tmux usa o shell padrão do usuário (zsh não tem `read -n1`): força bash.
   printf -v inner '%s; echo; read -rn1 -p "fim — tecle algo"' "$cmd"
-  tmux split-window -d -h -t "$TMUX_PANE" -c "$cwd" "bash -c $(printf %q "$inner")"
+  # Marca a sessão do Claude como "executa" (o Codex precisa de alguém em @de).
+  tmux set -p -t "$TMUX_PANE" @papel executa 2>/dev/null
+  pane="$(tmux split-window -d -h -P -F '#{pane_id}' -t "$TMUX_PANE" -c "$cwd" "bash -c $(printf %q "$inner")")" || pane=""
+  if [[ -n "$pane" ]]; then
+    # Opções do hive. @ia vem antes de @conversa (o hive lê o agente ao listar o pane);
+    # @topico_velho guarda o título atual, senão o título padrão do Codex esconde o @titulo.
+    modelo="$(sed -n 's/^model[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' "${CODEX_HOME:-$HOME/.codex}/config.toml" 2>/dev/null | head -n1)"
+    # Reserva o número em @proxima da sessão do Claude; o lock (mkdir) evita dois reviews com o mesmo número.
+    lock="$dir/proxima.lock"
+    for _ in $(seq 50); do mkdir "$lock" 2>/dev/null && break; sleep 0.1; done
+    n="$(tmux show -qv -t "$TMUX_PANE" @proxima 2>/dev/null)"; tmux set -q -t "$TMUX_PANE" @proxima $((${n:-1}+1)) 2>/dev/null
+    rmdir "$lock" 2>/dev/null
+    tmux set -p -t "$pane" @ia codex \; \
+      set -p -t "$pane" @papel revisa \; \
+      set -p -t "$pane" @de "$TMUX_PANE" \; \
+      set -p -t "$pane" @titulo "Revisando PR #$pr_num" \; \
+      set -p -t "$pane" @modelo "${modelo:-codex}" \; \
+      set -p -t "$pane" @topico_velho "$(tmux display -p -t "$pane" '#{pane_title}')" \; \
+      set -p -t "$pane" @conversa "${n:-1}" 2>/dev/null
+  fi
 else
   nohup "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha" </dev/null >"$log" 2>&1 &
   echo "Codex acionado para revisar $pr_url (log: $log)" >&2

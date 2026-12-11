@@ -17,7 +17,10 @@ pr_num="${pr_url##*/}"
 repo="${pr_url#https://github.com/}"; repo="${repo%/pull/*}"
 out="$dir/pr-$pr_num-$stamp.json"
 ready="$dir/${repo//\//_}-pr-$pr_num-$stamp.ready"
-trap '[[ -s "$ready" ]] || printf "erro %s\nreview não publicado (veja o log)\n" "$stamp" >"$ready"' EXIT
+# No tmux do hive, o pane do review fica "pronto" ao terminar (ver codex-review-on-pr.sh).
+hive=; [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null && hive=1
+[[ -z "$hive" ]] || tmux set -p -t "$TMUX_PANE" @status trabalhando 2>/dev/null
+trap '[[ -s "$ready" ]] || printf "erro %s\nreview não publicado (veja o log)\n" "$stamp" >"$ready"; [[ -z "$hive" ]] || tmux set -p -t "$TMUX_PANE" @status pronto 2>/dev/null' EXIT
 
 prompt="Revise o PR $pr_url. Descrição, issues vinculadas e diff estão em $ctx (leia o arquivo; não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. Procure bugs, regressões, casos de borda e desvios do que o PR/issue pede. Responda apenas no formato JSON pedido: 'summary' é um resumo curto do review (diga se não há problemas); cada item de 'comments' é um apontamento com 'path' (caminho relativo à raiz do repo), 'line' (número da linha no arquivo NOVO, que precisa estar dentro do diff) e 'body' (problema e sugestão, em pt-br). Ordene do mais grave ao menos grave e não invente apontamentos: sem problemas, 'comments' vazio. Apenas revise: não altere arquivos, não faça commit e não poste nada no PR."
 
