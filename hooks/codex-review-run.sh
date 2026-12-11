@@ -24,7 +24,8 @@ trap '[[ -s "$ready" ]] || printf "erro %s\nreview não publicado (veja o log)\n
 
 prompt="Revise o PR $pr_url. Descrição, issues vinculadas e diff estão em $ctx (leia o arquivo; não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. Procure bugs, regressões, casos de borda e desvios do que o PR/issue pede. Responda apenas no formato JSON pedido: 'summary' é UMA frase só (diga se não há problemas); cada item de 'comments' é um apontamento com 'path' (caminho relativo à raiz do repo), 'line' (número da linha no arquivo NOVO, que precisa estar dentro do diff), 'severity' (alta, média ou baixa) e 'body' (em pt-br, no máximo 2 frases curtas: o problema com o efeito, e a correção; sem rodeios nem parágrafos). Ordene da severidade mais alta para a mais baixa e não invente apontamentos: sem problemas, 'comments' vazio. Apenas revise: não altere arquivos, não faça commit e não poste nada no PR."
 
-(cd "$cwd" && codex -a never -s read-only exec --output-schema "$here/review-schema.json" -o "$out" "$prompt" </dev/null >/dev/null) || { echo "Codex falhou; review não publicado" >&2; exit 1; }
+echo "Codex revisando o PR $pr_num..." >&2
+(cd "$cwd" && codex -a never -s read-only exec --output-schema "$here/review-schema.json" -o "$out" "$prompt" </dev/null >"$out.codex.log" 2>&1) || { tail -n 20 "$out.codex.log" >&2; echo "Codex falhou; review não publicado" >&2; exit 1; }
 jq -e . "$out" >/dev/null 2>&1 || { echo "Codex não devolveu JSON válido ($out)" >&2; exit 1; }
 
 jq -e '(.comments | type) == "array"' "$out" >/dev/null || { echo "JSON sem comments" >&2; exit 1; }
