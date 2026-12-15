@@ -75,6 +75,7 @@ fail() { printf 'erro %s\n%s\n' "$stamp" "$1" >"$ready"; echo "$1" >&2; exit 0; 
 # linha dos comentários valerem para o commit revisado.
 sha="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)" && [[ -n "$sha" ]] || fail "não consegui obter o commit do PR $pr_url"
 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-pr-context.sh" "$pr_url" >"$ctx" 2>"$ctx.err" || fail "$(cat "$ctx.err")"
+rm -f "$ctx.err"
 
 # O review em si (Codex sem rede/aprovação + publicação inline) está em
 # codex-review-run.sh.

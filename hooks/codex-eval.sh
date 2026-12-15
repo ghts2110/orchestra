@@ -20,6 +20,7 @@ k="${ORCHESTRA_EVAL_K:-3}"
 [[ "$k" =~ ^[1-9][0-9]*$ ]] || { echo "ORCHESTRA_EVAL_K inválido ('$k'): use um inteiro positivo" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq não encontrado no PATH" >&2; exit 1; }
 command -v codex >/dev/null || { echo "codex não encontrado no PATH" >&2; exit 1; }
+command -v gh >/dev/null || { echo "gh não encontrado no PATH" >&2; exit 1; }
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 rules="$here/eval-rules.md"
@@ -30,6 +31,10 @@ base="$dir/eval-pr-$pr_num-$(date +%Y%m%d-%H%M%S)"
 ctx="$base.md"
 
 sha="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)" && [[ -n "$sha" ]] || { echo "não consegui obter o commit do PR $pr_url" >&2; exit 1; }
+# O Codex lê o código do checkout atual: ele precisa estar no commit avaliado.
+root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ "$(git rev-parse HEAD)" == "$sha" ]] \
+  || { echo "rode dentro do checkout do PR, no head dele (${sha:0:7}): git pull ou gh pr checkout $pr_num" >&2; exit 1; }
+cd "$root" || exit 1
 "$here/codex-pr-context.sh" "$pr_url" >"$ctx" || exit 1
 
 codex_json() { # <schema> <saída> <prompt>
@@ -43,7 +48,7 @@ codex_json "$here/eval-criteria-schema.json" "$crit" "Leia as regras da eval em 
   || { tail -n 20 "$crit.log" >&2; echo "Codex falhou ao extrair os critérios" >&2; exit 1; }
 n="$(jq '.criterios | length' "$crit")"
 (( n > 0 )) || { echo "nenhum critério encontrado na issue/PR; eval não registrada" >&2; exit 1; }
-lista="$(jq -r '.criterios | to_entries[] | "\(.key + 1). \(.value)"' "$crit")"
+lista="$(jq -r '.criterios | to_entries[] | "\(.key + 1). \(.value | gsub("\\s*\n\\s*"; " "))"' "$crit")"
 
 # 2. k julgamentos independentes, em paralelo.
 echo "Codex julgando $n critério(s) em $k execuções..." >&2
@@ -57,7 +62,7 @@ for i in $(seq "$k"); do
   codex_json "$here/eval-schema.json" "$base-run$i.json" "$prompt" & pids+=($!)
 done
 for i in $(seq "$k"); do
-  wait "${pids[$((i-1))]}" || { tail -n 20 "$base-run$i.json.log" >&2; echo "execução $i do Codex falhou; eval não registrada" >&2; exit 1; }
+  wait "${pids[$((i-1))]}" || { kill "${pids[@]}" 2>/dev/null; tail -n 20 "$base-run$i.json.log" >&2; echo "execução $i do Codex falhou; eval não registrada" >&2; exit 1; }
 done
 
 # 3. Agregação: critério não julgado numa execução conta como falha nela.
