@@ -20,6 +20,15 @@ Lidas por `hooks/codex-eval.sh` e passadas ao Codex. Edite este arquivo para mud
 - Além do PR, k execuções julgam os mesmos critérios no código anterior ao PR (merge-base com a base), sem o diff.
 - Serve de referência: mostra o que a implementação mudou. Não entra no veredito.
 
+## Regressão
+
+- As evals dos PRs anteriores ficam em `evals/*.json` (`id`, `titulo`, `arquivos`, `criterios`), versionadas com o código; edite um JSON para ajustar os critérios dela, ou crie um à mão com `id` próprio.
+- As evals guardadas são lidas do commit de antes do PR (merge-base), então o PR não as altera para esconder regressão. Antes de julgar, o Codex escolhe as relacionadas ao que o PR mexe: mesmos arquivos ou áreas, mesma funcionalidade ou dependências diretas.
+- Os critérios delas são julgados nas mesmas execuções, antes e depois. Quebrou = passou nas k do antes e falhou em alguma do depois. Quem já falhava antes não conta.
+- O comentário traz a seção "Regressão" com o resumo no topo; só detalha (eval, critério, ponto da quebra e mudança do PR que causou) quando algo quebra.
+- Regressão não muda o veredito da eval do PR.
+- Os critérios da eval do PR são gravados (passando ou não) em `evals/pr-<n>.json`; faça commit e push.
+
 ## Agregação
 
 - Um critério passa no pass^k só se passou nas k execuções.

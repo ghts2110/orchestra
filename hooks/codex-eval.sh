@@ -11,6 +11,10 @@
 #    num worktree temporário), todas em paralelo.
 # 3. Critério passa no pass^k só se passou nas k do depois; a eval passa se todos
 #    passam. O antes é só referência (mostra o que a implementação mudou).
+# 4. Regressão (issue #22): as evals guardadas em evals/ (um JSON por eval) que o Codex
+#    julga relacionadas ao que o PR mexe entram nas mesmas execuções; o comentário traz
+#    uma seção própria dizendo se alguma quebrou. Eval que já falhava antes não conta.
+#    Se a eval do PR passa, os critérios dela são gravados em evals/pr-<n>.json (commitar).
 # O resultado é registrado como comentário no PR e a URL dele vai pro stdout.
 #
 # k = ORCHESTRA_EVAL_K (padrão 3). O Codex roda sem rede e somente leitura.
@@ -83,7 +87,7 @@ read -r sha base_ref < <(gh pr view "$pr_url" --json headRefOid,baseRefName -q '
 # O Codex lê o código do checkout atual: ele precisa estar no commit avaliado.
 root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ "$(git rev-parse HEAD)" == "$sha" ]] \
   || die "rode dentro do checkout do PR, no head dele (${sha:0:7}): git pull ou gh pr checkout $pr_num" "checkout fora do head do PR"
-[[ -z "$(git status --porcelain)" ]] || die "há alterações locais não commitadas: o Codex julgaria código fora do PR. Faça commit/push ou stash antes" "alterações locais não commitadas"
+[[ -z "$(git status --porcelain)" ]] || die "há alterações locais não commitadas: o Codex julgaria código fora do PR. Faça commit/push ou stash antes (se for o evals/pr-<n>.json gravado pela eval anterior, commite e dê push dele)" "alterações locais não commitadas"
 cd "$root" || die "não consegui entrar em $root" "repositório inacessível"
 "$here/codex-pr-context.sh" "$pr_url" --strict >"$ctx" || die "falha ao coletar o contexto do PR" "contexto do PR não coletado"
 now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
@@ -112,17 +116,51 @@ pids=($!); wait "${pids[0]}"; st=$?; pids=(); (( st == 0 )) \
   || { tail -n 20 "$crit.log" >&2; die "Codex falhou ao extrair os critérios" "critérios não extraídos"; }
 n="$(jq '.criterios | length' "$crit")"
 (( n > 0 )) || die "nenhum critério encontrado na issue/PR; eval não registrada" "nenhum critério na issue/PR"
-nome="$n critério$( ((n == 1)) || echo s)"
-lista="$(jq -r '.criterios | to_entries[] | "\(.key + 1). \(.value | gsub("\\s*\n\\s*"; " "))"' "$crit")"
+
+# 1b. Evals guardadas relacionadas ao que o PR mexe (regressão). Sem evals guardadas, a seção diz que não havia.
+git diff --name-only "$mb" "$sha" -- . ":!evals" >"$base-arquivos.txt" 2>/dev/null || die "falha ao listar os arquivos do PR" "arquivos do PR não listados"
+guardadas="$base-guardadas.json"
+# Lidas do merge-base (worktree de antes): o PR não pode remover nem enfraquecer evals pra esconder regressão.
+if compgen -G "$wt/evals/*.json" >/dev/null; then
+  jq -s --arg own "pr-$pr_num" '[.[] | select(.id != null and .id != $own)]' "$wt"/evals/*.json >"$guardadas" \
+    || die "evals/ com JSON inválido" "evals/ inválido"
+else
+  echo '[]' >"$guardadas"
+fi
+reg="$base-regressao.json"
+if (( $(jq length "$guardadas") > 0 )); then
+  echo "Codex escolhendo as evals guardadas relacionadas ao PR $pr_num..." >&2
+  titulo "escolhendo evals relacionadas"
+  rel="$base-relacionadas.json"
+  codex_json "$here/eval-relacionadas-schema.json" "$rel" "Leia as evals guardadas em $guardadas (cada uma com id, titulo, arquivos e criterios), a lista de arquivos alterados pelo PR em $base-arquivos.txt e o contexto do PR em $ctx (não rode gh nem acesse a rede). Escolha as evals de funcionalidades relacionadas ao que o PR mexe: mesmos arquivos ou áreas, mesma funcionalidade ou dependências diretas; leia o código do repositório quando precisar. Responda só no formato JSON pedido, com os ids das evals relacionadas (vazio se nenhuma). Não altere arquivos." &
+  pids=($!); wait "${pids[0]}"; st=$?; pids=(); (( st == 0 )) \
+    || { tail -n 20 "$rel.log" >&2; die "Codex falhou ao escolher as evals relacionadas" "evals relacionadas não escolhidas"; }
+  jq -e --slurpfile r "$rel" --slurpfile g "$guardadas" '$r[0].relacionadas - [$g[0][].id] == []' "$guardadas" >/dev/null \
+    || die "o Codex devolveu ids de evals que não existem em evals/ ($(jq -c '.relacionadas' "$rel")); eval não registrada" "ids de evals inválidos"
+  jq --slurpfile r "$rel" '[.[] | select(.id as $i | $r[0].relacionadas | index($i)) | .id as $id | (.criterios // [])[] | {eval: $id, criterio: .}]' "$guardadas" >"$reg"
+else
+  echo '[]' >"$reg"
+fi
+m="$(jq length "$reg")"
+nome="$n critério$( ((n == 1)) || echo s)$( ((m == 0)) || echo " + $m de regressão")"
+todos="$base-todos.json"  # critérios do PR seguidos dos de regressão: as mesmas execuções julgam tudo
+jq --slurpfile r "$reg" '{criterios: (.criterios + [$r[0][].criterio])}' "$crit" >"$todos"
+lista="$(jq -r --slurpfile r "$reg" '[.criterios[] | gsub("\\s*\n\\s*"; " ")] as $p | ([$p[] | {t: .}] + [$r[0][] | {t: "[regressão — eval \(.eval)] \(.criterio | gsub("\\s*\n\\s*"; " "))"}]) | to_entries[] | "\(.key + 1). \(.value.t)"' "$crit")"
 
 # 2. k julgamentos independentes do depois e k do antes, todos em paralelo.
-echo "Codex julgando $n critério(s) em $k execuções, antes e depois da implementação..." >&2
+echo "Codex julgando $n critério(s) (+ $m de regressão) em $k execuções, antes e depois da implementação..." >&2
 titulo "$nome · 0/$((2 * k)) execuções"
 fim="Julgue cada critério abaixo e responda só no formato JSON pedido: um item em 'resultados' por critério, com 'criterio' (o número), 'passou' e 'motivo' (pt-br). Apenas avalie: não altere arquivos, não faça commit e não poste nada.
 
 Critérios:
 $lista"
-p_depois="Avalie o PR $pr_url. Leia as regras da eval em $rules (seção 'Julgamento') e o contexto do PR em $ctx (não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. $fim"
+reg_instr=
+if (( m > 0 )); then
+  reg_instr="
+
+Os critérios marcados '[regressão — eval X]' vêm de evals guardadas de funcionalidades próximas ao PR: julgue se o código continua atendendo cada um. Quando não atender, o 'motivo' diz em que ponto quebra e qual mudança do PR (arquivo:linha do diff) causou a quebra."
+fi
+p_depois="Avalie o PR $pr_url. Leia as regras da eval em $rules (seção 'Julgamento') e o contexto do PR em $ctx (não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. $fim$reg_instr"
 p_antes="Avalie o código ANTES da implementação do PR $pr_url: o repositório no diretório atual está no commit anterior ao PR, sem as mudanças dele. Leia as regras da eval em $rules (seção 'Julgamento', trocando 'código do PR' pelo código deste diretório) e o que o PR/issue pede em $ctx_antes (não rode gh nem acesse a rede). Julgue se o código deste diretório, como está, já atende cada critério; o que a descrição do PR promete não conta. $fim"
 pids=() depois=() antes=()  # a extração já terminou
 for i in $(seq "$k"); do
@@ -150,12 +188,15 @@ agrega='
   ($c[0].criterios) as $crit |
   [range(0; $crit | length) as $j | ($j + 1) as $num |
     [.[] | [.resultados[] | select(.criterio == $num)] | if length == 1 then .[0]
-      elif length == 0 then {passou: false, motivo: "não julgado nesta execução"}
-      else {passou: false, motivo: "julgado \(length) vezes na mesma execução"} end] as $r |
-    {num: $num, criterio: $crit[$j], ok: ([$r[] | select(.passou == true)] | length), falhas: [$r | to_entries[] | select(.value.passou != true) | "execução \(.key + 1): \(.value.motivo)"]}]'
-res_antes="$(jq -s --slurpfile c "$crit" "$agrega" "${antes[@]}")" \
-  && res="$(jq -s --slurpfile c "$crit" --argjson antes "$res_antes" --argjson k "$k" "$agrega"' | [.[] | .antes = $antes[.num - 1].ok]
-    | {k: $k, criterios: ., passou: all(.[]; .ok == $k)}' "${depois[@]}")" \
+      elif length == 0 then {passou: false, inval: true, motivo: "não julgado nesta execução"}
+      else {passou: false, inval: true, motivo: "julgado \(length) vezes na mesma execução"} end] as $r |
+    {num: $num, criterio: $crit[$j], ok: ([$r[] | select(.passou == true)] | length), inval: ([$r[] | select(.inval == true)] | length), fval: ([$r[] | select(.passou != true and .inval != true)] | length), falhas: [$r | to_entries[] | select(.value.passou != true) | "execução \(.key + 1): \(.value.motivo)"]}]'
+res_antes="$(jq -s --slurpfile c "$todos" "$agrega" "${antes[@]}")" \
+  && res="$(jq -s --slurpfile c "$todos" --slurpfile r "$reg" --argjson antes "$res_antes" --argjson k "$k" --argjson n "$n" "$agrega"' | [.[] | .antes = $antes[.num - 1].ok] as $t
+    | {k: $k, criterios: $t[:$n], passou: ($t[:$n] | all(.[]; .ok == $k)),
+       regressao: ([range($n; $t | length) as $j | $t[$j] + {eval: $r[0][$j - $n].eval}]
+         | (group_by(.eval) | map({key: .[0].eval, value: all(.[]; .antes == $k)}) | from_entries) as $int
+         | map(. + {integra: $int[.eval]}))}' "${depois[@]}")" \
   || die "falha ao agregar os resultados; eval não registrada" "resultados não agregados"
 
 cel='gsub("\\s*\n\\s*"; " ") | gsub("\\|"; "\\|")'
@@ -170,17 +211,46 @@ body="$(jq -r --arg sha "${sha:0:7}" --arg mb "${mb:0:7}" "
   (if .passou then empty else
     \"\", \"**Falhas**\", \"\",
     (.criterios[] | select(.ok < \$k) | \"- **\(.num)** — \(.falhas | map($cel) | join(\"; \"))\")
-  end),
-  \"\",
-  \"_Regras em \`hooks/eval-rules.md\`. Critério passa no pass^k só se passou nas k execuções. Antes = execuções ok no código sem o PR (referência, não entra no veredito)._\"
+  end)
 " <<<"$res")" || die "falha ao montar o comentário; eval não registrada" "comentário não montado"
+
+# Seção de regressão: resumo no topo; só detalha o que quebrou (eval que já falhava antes não conta).
+reg_body="$(jq -r '
+  .k as $k | .regressao as $r |
+  ($r | map(select(.integra and .fval > 0))) as $quebrou |
+  ($r | map(select(.antes < $k and .ok < $k))) as $ja |
+  ($r | map(select(.integra and .fval == 0 and .ok < $k))) as $inconc |
+  ($r | map(.eval) | unique) as $verif |
+  def cel: gsub("\\s*\n\\s*"; " ");
+  "", "### Regressão", "",
+  (if ($r | length) == 0 then "Não havia evals próximas para verificar."
+   elif ($quebrou | length) == 0 and ($inconc | length) > 0 then "**Nenhuma regressão confirmada** — \($inconc | length) critério(s) sem julgamento válido (não julgado ou julgado em duplicidade) em alguma execução; evals verificadas: \($verif | map("`\(.)`") | join(", "))."
+   elif ($quebrou | length) == 0 then "**Nenhuma regressão** — evals verificadas: \($verif | map("`\(.)`") | join(", "))."
+   else ($quebrou | map(.eval) | unique | length) as $ne | "**\($ne) \(if $ne == 1 then "eval quebrou" else "evals quebraram" end)** (\($quebrou | length) \(if ($quebrou | length) == 1 then "critério" else "critérios" end)); verificadas: \($verif | map("`\(.)`") | join(", "))." end),
+  ($quebrou[] | "- `\(.eval)` — \(.criterio | cel) — \(.falhas | map(cel) | join("; "))"),
+  (if ($quebrou | length) > 0 and ($ja | length) > 0 then "", "Já falhavam antes do PR (não contam como regressão): \($ja | map("`\(.eval)`: \(.criterio | cel)") | join("; "))." else empty end),
+  "",
+  "_Regras em `hooks/eval-rules.md`; evals guardadas em `evals/`. Critério passa no pass^k só se passou nas k execuções. Antes = execuções ok no código sem o PR (referência, não entra no veredito do PR; na regressão, falha que já havia antes não conta)._"
+' <<<"$res")" || die "falha ao montar a seção de regressão; eval não registrada" "comentário não montado"
+body+=$'\n'"$reg_body"
 
 # O PR pode ter mudado durante os julgamentos: aí o resultado seria de um commit que já não é o do PR.
 now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
 [[ "$now" == "$sha" ]] || die "o PR mudou durante a eval (${sha:0:7} → ${now:0:7}); eval não registrada, rode de novo" "PR mudou durante a eval"
 url="$(gh pr comment "$pr_url" --body-file - <<<"$body")" || die "falha ao registrar a eval no PR" "comentário não publicado no PR"
 # Título final: "passou" ou "falhou <critérios que falharam>/<total>".
-desfecho="$(jq -r '.k as $k | if .passou then "passou" else "falhou \([.criterios[] | select(.ok < $k)] | length)/\(.criterios | length)" end' <<<"$res")"
-jq -r '.k as $k | (.criterios[] | "\(if .ok == $k then "✅" else "❌" end) \(.num). \(.criterio) (antes \(.antes)/\($k), depois \(.ok)/\($k))"), "", "eval \(if .passou then "passou" else "falhou" end)"' <<<"$res" >&2
+desfecho="$(jq -r '.k as $k | (if .passou then "passou" else "falhou \([.criterios[] | select(.ok < $k)] | length)/\(.criterios | length)" end)
+  + ([.regressao[] | select(.integra and .fval > 0)] | if length > 0 then " · \(length) regressão(ões)" else "" end)' <<<"$res")"
+jq -r '.k as $k | (.criterios[] | "\(if .ok == $k then "✅" else "❌" end) \(.num). \(.criterio) (antes \(.antes)/\($k), depois \(.ok)/\($k))"), "", "eval \(if .passou then "passou" else "falhou" end)", (.regressao[] | "\(if .integra and .fval > 0 then "❌ regressão" elif .ok < $k then "⚠️ já falhava" else "✅" end): \(.eval) — \(.criterio)")' <<<"$res" >&2
+# Guarda os critérios em evals/ (editável, versionado), passando ou não, para as próximas evals de regressão.
+if true; then
+  mkdir -p "$root/evals" || die "não consegui criar evals/; eval registrada, mas os critérios não foram guardados" "evals/ não criado"
+  jq -n --arg id "pr-$pr_num" --arg titulo "$(gh pr view "$pr_url" --json title -q .title 2>/dev/null)" \
+    --rawfile arq "$base-arquivos.txt" --slurpfile c "$crit" \
+    '{id: $id, titulo: $titulo, arquivos: ($arq | split("\n") | map(select(length > 0))), criterios: $c[0].criterios}' >"$base-guardar.json" \
+    && mv "$base-guardar.json" "$root/evals/pr-$pr_num.json" \
+    || die "não consegui gravar evals/pr-$pr_num.json; eval registrada, mas os critérios não foram guardados" "evals/pr-$pr_num.json não gravado"
+  echo "evals/pr-$pr_num.json guardada: faça commit e push dela." >&2
+fi
 devolve
 echo "$url"
