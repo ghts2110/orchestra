@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["relacionadas"],
+  "properties": {
+    "relacionadas": { "type": "array", "items": { "type": "string" } }
+  }
+}

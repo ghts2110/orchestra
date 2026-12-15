@@ -102,6 +102,8 @@ hooks/codex-eval.sh https://github.com/<dono>/<repo>/pull/<n>
 
 O Codex extrai os critérios da issue vinculada (ou da descrição do PR), julga cada um em k execuções independentes no código do PR e em outras k no código antes dele (merge-base com a base), e o resultado vira um comentário no PR com as duas colunas. O antes é só referência: o veredito é do depois. Um critério só passa se passou nas k; a eval só passa se todos passam. As regras ficam em `hooks/eval-rules.md` (edite para mudar o julgamento) e o k em `ORCHESTRA_EVAL_K` (padrão 3). No `/avaliar-review`, a pergunta da eval deixa escolher 3 ou 5 execuções (ou não rodar) e recomenda uma conforme o PR.
 
+**Regressão:** os critérios de cada eval que passou ficam em `evals/pr-<n>.json` (o script grava; faça commit e push). Nas próximas evals, o Codex escolhe as evals guardadas relacionadas ao que o PR mexe (mesmos arquivos/áreas, mesma funcionalidade, dependências diretas) e elas são julgadas nas mesmas execuções. O comentário ganha a seção "Regressão", com o resumo no topo (nenhuma regressão ou N evals quebraram); só detalha o que quebrou, em que ponto e que mudança do PR causou. Eval que já falhava antes do PR não conta, e a regressão não muda o veredito da eval do PR.
+
 ## Status
 
 Em andamento: o ciclo de review Claude ↔ Codex nos PRs já funciona; planejamento e execução por modelos (itens 1 e 2 acima) ainda não foram implementados.
