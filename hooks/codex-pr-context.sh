@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Imprime o contexto de um PR pro Codex ler offline (o sandbox dele não tem rede):
+# título, descrição e comentários do PR, issues vinculadas, comentários inline
+# (com as respostas) e o diff. Usado pelo review (codex-review-on-pr.sh) e pela
+# eval (codex-eval.sh).
+#
+# Uso: codex-pr-context.sh <pr_url>
+# Sai com erro só se não conseguir o diff; o resto é melhor esforço.
+
+set -uo pipefail
+pr_url="${1:?uso: codex-pr-context.sh <pr_url>}"
+pr_num="${pr_url##*/}"
+repo="${pr_url#https://github.com/}"; repo="${repo%/pull/*}"
+
+diff="$(gh pr diff "$pr_url" 2>&1)" || { echo "falha ao coletar o diff do PR $pr_url: $diff" >&2; exit 1; }
+{
+  # --json: o texto padrão de `gh pr/issue view` falha (GraphQL de projects) e vinha vazio.
+  gh pr view "$pr_url" --json title,body,comments -q '"# " + .title + "\n\n" + .body + "\n\n" + ([.comments[] | "@" + .author.login + ": " + .body] | join("\n\n"))'
+  for n in $(gh pr view "$pr_url" --json closingIssuesReferences -q '.closingIssuesReferences[].number' 2>/dev/null); do
+    echo; echo "---- ISSUE #$n ----"; gh issue view "$n" --repo "$repo" --json title,body,comments -q '"# " + .title + "\n\n" + .body + "\n\n" + ([.comments[] | "@" + .author.login + ": " + .body] | join("\n\n"))'
+  done
+  # Comentários inline e respostas (ex.: justificativas de discordância do Claude), pro Codex não reabrir o que já foi respondido.
+  inline="$(gh api --paginate "repos/$repo/pulls/$pr_num/comments" -q '.[] | "@" + .user.login + " em " + .path + ":" + ((.line // .original_line) | tostring) + (if .in_reply_to_id then " (resposta ao #" + (.in_reply_to_id | tostring) + ")" else " (#" + (.id | tostring) + ")" end) + ": " + .body' 2>/dev/null || true)"
+  [[ -z "$inline" ]] || { echo; echo "---- COMENTÁRIOS INLINE E RESPOSTAS ----"; printf '%s\n' "$inline"; }
+  echo; echo '---- DIFF ----'; printf '%s\n' "$diff"
+} 2>&1
+exit 0
