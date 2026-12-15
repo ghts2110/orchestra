@@ -188,9 +188,9 @@ agrega='
   ($c[0].criterios) as $crit |
   [range(0; $crit | length) as $j | ($j + 1) as $num |
     [.[] | [.resultados[] | select(.criterio == $num)] | if length == 1 then .[0]
-      elif length == 0 then {passou: false, motivo: "não julgado nesta execução"}
-      else {passou: false, motivo: "julgado \(length) vezes na mesma execução"} end] as $r |
-    {num: $num, criterio: $crit[$j], ok: ([$r[] | select(.passou == true)] | length), inval: ([.[] | [.resultados[] | select(.criterio == $num)] | select(length != 1)] | length), falhas: [$r | to_entries[] | select(.value.passou != true) | "execução \(.key + 1): \(.value.motivo)"]}]'
+      elif length == 0 then {passou: false, inval: true, motivo: "não julgado nesta execução"}
+      else {passou: false, inval: true, motivo: "julgado \(length) vezes na mesma execução"} end] as $r |
+    {num: $num, criterio: $crit[$j], ok: ([$r[] | select(.passou == true)] | length), inval: ([$r[] | select(.inval == true)] | length), fval: ([$r[] | select(.passou != true and .inval != true)] | length), falhas: [$r | to_entries[] | select(.value.passou != true) | "execução \(.key + 1): \(.value.motivo)"]}]'
 res_antes="$(jq -s --slurpfile c "$todos" "$agrega" "${antes[@]}")" \
   && res="$(jq -s --slurpfile c "$todos" --slurpfile r "$reg" --argjson antes "$res_antes" --argjson k "$k" --argjson n "$n" "$agrega"' | [.[] | .antes = $antes[.num - 1].ok] as $t
     | {k: $k, criterios: $t[:$n], passou: ($t[:$n] | all(.[]; .ok == $k)),
@@ -217,9 +217,9 @@ body="$(jq -r --arg sha "${sha:0:7}" --arg mb "${mb:0:7}" "
 # Seção de regressão: resumo no topo; só detalha o que quebrou (eval que já falhava antes não conta).
 reg_body="$(jq -r '
   .k as $k | .regressao as $r |
-  ($r | map(select(.integra and .inval == 0 and .ok < $k))) as $quebrou |
+  ($r | map(select(.integra and .fval > 0))) as $quebrou |
   ($r | map(select(.antes < $k and .ok < $k))) as $ja |
-  ($r | map(select(.integra and .inval > 0 and .ok < $k))) as $inconc |
+  ($r | map(select(.integra and .fval == 0 and .ok < $k))) as $inconc |
   ($r | map(.eval) | unique) as $verif |
   def cel: gsub("\\s*\n\\s*"; " ");
   "", "### Regressão", "",
@@ -228,7 +228,6 @@ reg_body="$(jq -r '
    elif ($quebrou | length) == 0 then "**Nenhuma regressão** — evals verificadas: \($verif | map("`\(.)`") | join(", "))."
    else ($quebrou | map(.eval) | unique | length) as $ne | "**\($ne) \(if $ne == 1 then "eval quebrou" else "evals quebraram" end)** (\($quebrou | length) \(if ($quebrou | length) == 1 then "critério" else "critérios" end)); verificadas: \($verif | map("`\(.)`") | join(", "))." end),
   ($quebrou[] | "- `\(.eval)` — \(.criterio | cel) — \(.falhas | map(cel) | join("; "))"),
-  (if ($quebrou | length) == 0 and ($inconc | length) > 0 then ($inconc[] | "- sem conclusão: `\(.eval)` — \(.criterio | cel) — \(.falhas | map(cel) | join("; "))") else empty end),
   (if ($quebrou | length) > 0 and ($ja | length) > 0 then "", "Já falhavam antes do PR (não contam como regressão): \($ja | map("`\(.eval)`: \(.criterio | cel)") | join("; "))." else empty end),
   "",
   "_Regras em `hooks/eval-rules.md`; evals guardadas em `evals/`. Critério passa no pass^k só se passou nas k execuções. Antes = execuções ok no código sem o PR (referência, não entra no veredito do PR; na regressão, falha que já havia antes não conta)._"
@@ -241,8 +240,8 @@ now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
 url="$(gh pr comment "$pr_url" --body-file - <<<"$body")" || die "falha ao registrar a eval no PR" "comentário não publicado no PR"
 # Título final: "passou" ou "falhou <critérios que falharam>/<total>".
 desfecho="$(jq -r '.k as $k | (if .passou then "passou" else "falhou \([.criterios[] | select(.ok < $k)] | length)/\(.criterios | length)" end)
-  + ([.regressao[] | select(.integra and .inval == 0 and .ok < $k)] | if length > 0 then " · \(length) regressão(ões)" else "" end)' <<<"$res")"
-jq -r '.k as $k | (.criterios[] | "\(if .ok == $k then "✅" else "❌" end) \(.num). \(.criterio) (antes \(.antes)/\($k), depois \(.ok)/\($k))"), "", "eval \(if .passou then "passou" else "falhou" end)", (.regressao[] | "\(if .integra and .inval == 0 and .ok < $k then "❌ regressão" elif .ok < $k then "⚠️ já falhava" else "✅" end): \(.eval) — \(.criterio)")' <<<"$res" >&2
+  + ([.regressao[] | select(.integra and .fval > 0)] | if length > 0 then " · \(length) regressão(ões)" else "" end)' <<<"$res")"
+jq -r '.k as $k | (.criterios[] | "\(if .ok == $k then "✅" else "❌" end) \(.num). \(.criterio) (antes \(.antes)/\($k), depois \(.ok)/\($k))"), "", "eval \(if .passou then "passou" else "falhou" end)", (.regressao[] | "\(if .integra and .fval > 0 then "❌ regressão" elif .ok < $k then "⚠️ já falhava" else "✅" end): \(.eval) — \(.criterio)")' <<<"$res" >&2
 # Guarda os critérios em evals/ (editável, versionado), passando ou não, para as próximas evals de regressão.
 if true; then
   mkdir -p "$root/evals" || die "não consegui criar evals/; eval registrada, mas os critérios não foram guardados" "evals/ não criado"
