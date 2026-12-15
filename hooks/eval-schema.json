@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["resultados"],
+  "properties": {
+    "resultados": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterio", "passou", "motivo"],
+        "properties": {
+          "criterio": { "type": "integer" },
+          "passou": { "type": "boolean" },
+          "motivo": { "type": "string" }
+        }
+      }
+    }
+  }
+}

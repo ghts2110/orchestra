@@ -82,10 +82,23 @@ flowchart TD
     K --> L
     L -- sim --> M[Devolve o PR ao Codex<br/>nova rodada]
     M --> E
-    L -- não --> N[Fim do ciclo]
+    L -- não --> O{Rodar eval pass^k?}
+    O -- não --> N[Fim do ciclo]
+    O -- sim --> P[Codex julga os critérios k vezes,<br/>resultado comentado no PR]
+    P --> N
 ```
 
 O máximo de rodadas é 2 por padrão (`ORCHESTRA_MAX_ROUNDS`). O ciclo também para se o Codex não apontar nada ou se o Claude só discordar (sem mudança, não há o que re-revisar). Os comentários do Codex são sugestões: nenhum é obrigatório.
+
+### Eval pass^k (opcional)
+
+Quando o ciclo de review termina, o `/avaliar-review` pergunta se você quer rodar a eval pass^k do Codex. Só roda se responder que sim; senão o ciclo termina como antes. Para rodar à mão:
+
+```bash
+hooks/codex-eval.sh https://github.com/<dono>/<repo>/pull/<n>
+```
+
+O Codex extrai os critérios da issue vinculada (ou da descrição do PR), julga cada um em k execuções independentes no código do PR e em outras k no código antes dele (merge-base com a base), e o resultado vira um comentário no PR com as duas colunas. O antes é só referência: o veredito é do depois. Um critério só passa se passou nas k; a eval só passa se todos passam. As regras ficam em `hooks/eval-rules.md` (edite para mudar o julgamento) e o k em `ORCHESTRA_EVAL_K` (padrão 3).
 
 ## Status
 
