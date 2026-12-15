@@ -27,7 +27,7 @@ Lidas por `hooks/codex-eval.sh` e passadas ao Codex. Edite este arquivo para mud
 - Os critérios delas são julgados nas mesmas execuções, antes e depois. Quebrou = passou nas k do antes e falhou em alguma do depois. Quem já falhava antes não conta.
 - O comentário traz a seção "Regressão" com o resumo no topo; só detalha (eval, critério, ponto da quebra e mudança do PR que causou) quando algo quebra.
 - Regressão não muda o veredito da eval do PR.
-- Quando a eval do PR passa, os critérios dela são gravados em `evals/pr-<n>.json`; faça commit e push.
+- Os critérios da eval do PR são gravados (passando ou não) em `evals/pr-<n>.json`; faça commit e push.
 
 ## Agregação
 
