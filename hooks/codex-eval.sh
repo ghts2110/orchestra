@@ -120,8 +120,9 @@ n="$(jq '.criterios | length' "$crit")"
 # 1b. Evals guardadas relacionadas ao que o PR mexe (regressão). Sem evals guardadas, a seção diz que não havia.
 git diff --name-only "$mb" "$sha" -- . ":!evals" >"$base-arquivos.txt" 2>/dev/null || die "falha ao listar os arquivos do PR" "arquivos do PR não listados"
 guardadas="$base-guardadas.json"
-if compgen -G "$root/evals/*.json" >/dev/null; then
-  jq -s --arg own "pr-$pr_num" '[.[] | select(.id != null and .id != $own)]' "$root"/evals/*.json >"$guardadas" \
+# Lidas do merge-base (worktree de antes): o PR não pode remover nem enfraquecer evals pra esconder regressão.
+if compgen -G "$wt/evals/*.json" >/dev/null; then
+  jq -s --arg own "pr-$pr_num" '[.[] | select(.id != null and .id != $own)]' "$wt"/evals/*.json >"$guardadas" \
     || die "evals/ com JSON inválido" "evals/ inválido"
 else
   echo '[]' >"$guardadas"
@@ -134,6 +135,8 @@ if (( $(jq length "$guardadas") > 0 )); then
   codex_json "$here/eval-relacionadas-schema.json" "$rel" "Leia as evals guardadas em $guardadas (cada uma com id, titulo, arquivos e criterios), a lista de arquivos alterados pelo PR em $base-arquivos.txt e o contexto do PR em $ctx (não rode gh nem acesse a rede). Escolha as evals de funcionalidades relacionadas ao que o PR mexe: mesmos arquivos ou áreas, mesma funcionalidade ou dependências diretas; leia o código do repositório quando precisar. Responda só no formato JSON pedido, com os ids das evals relacionadas (vazio se nenhuma). Não altere arquivos." &
   pids=($!); wait "${pids[0]}"; st=$?; pids=(); (( st == 0 )) \
     || { tail -n 20 "$rel.log" >&2; die "Codex falhou ao escolher as evals relacionadas" "evals relacionadas não escolhidas"; }
+  jq -e --slurpfile r "$rel" --slurpfile g "$guardadas" '$r[0].relacionadas - [$g[0][].id] == []' "$guardadas" >/dev/null \
+    || die "o Codex devolveu ids de evals que não existem em evals/ ($(jq -c '.relacionadas' "$rel")); eval não registrada" "ids de evals inválidos"
   jq --slurpfile r "$rel" '[.[] | select(.id as $i | $r[0].relacionadas | index($i)) | .id as $id | (.criterios // [])[] | {eval: $id, criterio: .}]' "$guardadas" >"$reg"
 else
   echo '[]' >"$reg"
@@ -215,7 +218,7 @@ body="$(jq -r --arg sha "${sha:0:7}" --arg mb "${mb:0:7}" "
 reg_body="$(jq -r '
   .k as $k | .regressao as $r |
   ($r | map(select(.integra and .ok < $k))) as $quebrou |
-  ($r | map(select((.integra | not) and .ok < $k))) as $ja |
+  ($r | map(select(.antes < $k and .ok < $k))) as $ja |
   ($r | map(.eval) | unique) as $verif |
   def cel: gsub("\\s*\n\\s*"; " ");
   "", "### Regressão", "",
