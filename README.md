@@ -62,6 +62,8 @@ No próprio orchestra o hook já está registrado em `.claude/settings.json`; n�
 
 Dentro do tmux, o review roda numa janela própria (o terminal do Claude não é dividido) e o pane do Codex nasce marcado para o hive (`@ia`, `@papel revisa`, `@de`, `@titulo`, `@modelo`, `@topico_velho` e, por último, `@conversa`, reservado em `@proxima`). A sessão do Claude que pediu o review é marcada com `@papel executa`. O `@status` do pane é `trabalhando` durante o review e `pronto` ao terminar (sucesso ou erro).
 
+A eval pass^k também aparece no hive (dentro do tmux): ganha uma janela própria, marcada com `@papel avalia` e `@de` apontando para o pane que a disparou (a sessão do Claude ou o revisor), que mostra a saída da eval. O `@titulo` acompanha o andamento (`Eval PR #20 · extraindo critérios`, `Eval PR #20 · 3 critérios · 4/6 execuções`) e termina em `passou`, `falhou 1/3` (critérios que falharam) ou `falhou: <motivo>` se der erro. O `@status` vai de `trabalhando` para `pronto` no fim, em qualquer caso. Fora do tmux, roda sem marcação. A marcação comum aos dois fica em `hooks/hive-mark.sh`.
+
 ### Fluxo
 
 ```mermaid
