@@ -98,7 +98,7 @@ Quando o ciclo de review termina, o `/avaliar-review` pergunta se você quer rod
 hooks/codex-eval.sh https://github.com/<dono>/<repo>/pull/<n>
 ```
 
-O Codex extrai os critérios da issue vinculada (ou da descrição do PR), julga cada um em k execuções independentes e o resultado vira um comentário no PR. Um critério só passa se passou nas k; a eval só passa se todos passam. As regras ficam em `hooks/eval-rules.md` (edite para mudar o julgamento) e o k em `ORCHESTRA_EVAL_K` (padrão 3).
+O Codex extrai os critérios da issue vinculada (ou da descrição do PR), julga cada um em k execuções independentes no código do PR e em outras k no código antes dele (merge-base com a base), e o resultado vira um comentário no PR com as duas colunas. O antes é só referência: o veredito é do depois. Um critério só passa se passou nas k; a eval só passa se todos passam. As regras ficam em `hooks/eval-rules.md` (edite para mudar o julgamento) e o k em `ORCHESTRA_EVAL_K` (padrão 3).
 
 ## Status
 
