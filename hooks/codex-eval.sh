@@ -34,8 +34,9 @@ sha="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)" && [[
 # O Codex lê o código do checkout atual: ele precisa estar no commit avaliado.
 root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ "$(git rev-parse HEAD)" == "$sha" ]] \
   || { echo "rode dentro do checkout do PR, no head dele (${sha:0:7}): git pull ou gh pr checkout $pr_num" >&2; exit 1; }
+[[ -z "$(git status --porcelain)" ]] || { echo "há alterações locais não commitadas: o Codex julgaria código fora do PR. Faça commit/push ou stash antes" >&2; exit 1; }
 cd "$root" || exit 1
-"$here/codex-pr-context.sh" "$pr_url" >"$ctx" || exit 1
+"$here/codex-pr-context.sh" "$pr_url" --strict >"$ctx" || exit 1
 
 codex_json() { # <schema> <saída> <prompt>
   codex -a never -s read-only exec --output-schema "$1" -o "$2" "$3" </dev/null >"$2.log" 2>&1 && jq -e . "$2" >/dev/null 2>&1
@@ -65,11 +66,13 @@ for i in $(seq "$k"); do
   wait "${pids[$((i-1))]}" || { kill "${pids[@]}" 2>/dev/null; tail -n 20 "$base-run$i.json.log" >&2; echo "execução $i do Codex falhou; eval não registrada" >&2; exit 1; }
 done
 
-# 3. Agregação: critério não julgado numa execução conta como falha nela.
+# 3. Agregação: critério não julgado (ou julgado mais de uma vez) numa execução conta como falha nela.
 res="$(jq -s --slurpfile c "$crit" '
   ($c[0].criterios) as $crit | length as $k |
   [range(0; $crit | length) as $j | ($j + 1) as $num |
-    [.[] | ([.resultados[] | select(.criterio == $num)] | first // {passou: false, motivo: "não julgado nesta execução"})] as $r |
+    [.[] | [.resultados[] | select(.criterio == $num)] | if length == 1 then .[0]
+      elif length == 0 then {passou: false, motivo: "não julgado nesta execução"}
+      else {passou: false, motivo: "julgado \(length) vezes na mesma execução"} end] as $r |
     {num: $num, criterio: $crit[$j], ok: ([$r[] | select(.passou == true)] | length), falhas: [$r | to_entries[] | select(.value.passou != true) | "execução \(.key + 1): \(.value.motivo)"]}]
   | {k: $k, criterios: ., passou: all(.[]; .ok == $k)}' "${runs[@]}")" \
   || { echo "falha ao agregar os resultados; eval não registrada" >&2; exit 1; }
