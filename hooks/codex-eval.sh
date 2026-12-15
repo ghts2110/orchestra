@@ -151,12 +151,13 @@ fim="Julgue cada critério abaixo e responda só no formato JSON pedido: um item
 
 Critérios:
 $lista"
+reg_instr=
 if (( m > 0 )); then
-  fim="$fim
+  reg_instr="
 
 Os critérios marcados '[regressão — eval X]' vêm de evals guardadas de funcionalidades próximas ao PR: julgue se o código continua atendendo cada um. Quando não atender, o 'motivo' diz em que ponto quebra e qual mudança do PR (arquivo:linha do diff) causou a quebra."
 fi
-p_depois="Avalie o PR $pr_url. Leia as regras da eval em $rules (seção 'Julgamento') e o contexto do PR em $ctx (não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. $fim"
+p_depois="Avalie o PR $pr_url. Leia as regras da eval em $rules (seção 'Julgamento') e o contexto do PR em $ctx (não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. $fim$reg_instr"
 p_antes="Avalie o código ANTES da implementação do PR $pr_url: o repositório no diretório atual está no commit anterior ao PR, sem as mudanças dele. Leia as regras da eval em $rules (seção 'Julgamento', trocando 'código do PR' pelo código deste diretório) e o que o PR/issue pede em $ctx_antes (não rode gh nem acesse a rede). Julgue se o código deste diretório, como está, já atende cada critério; o que a descrição do PR promete não conta. $fim"
 pids=() depois=() antes=()  # a extração já terminou
 for i in $(seq "$k"); do
@@ -190,7 +191,9 @@ agrega='
 res_antes="$(jq -s --slurpfile c "$todos" "$agrega" "${antes[@]}")" \
   && res="$(jq -s --slurpfile c "$todos" --slurpfile r "$reg" --argjson antes "$res_antes" --argjson k "$k" --argjson n "$n" "$agrega"' | [.[] | .antes = $antes[.num - 1].ok] as $t
     | {k: $k, criterios: $t[:$n], passou: ($t[:$n] | all(.[]; .ok == $k)),
-       regressao: [range($n; $t | length) as $j | $t[$j] + {eval: $r[0][$j - $n].eval}]}' "${depois[@]}")" \
+       regressao: ([range($n; $t | length) as $j | $t[$j] + {eval: $r[0][$j - $n].eval}]
+         | (group_by(.eval) | map({key: .[0].eval, value: all(.[]; .antes == $k)}) | from_entries) as $int
+         | map(. + {integra: $int[.eval]}))}' "${depois[@]}")" \
   || die "falha ao agregar os resultados; eval não registrada" "resultados não agregados"
 
 cel='gsub("\\s*\n\\s*"; " ") | gsub("\\|"; "\\|")'
@@ -211,8 +214,8 @@ body="$(jq -r --arg sha "${sha:0:7}" --arg mb "${mb:0:7}" "
 # Seção de regressão: resumo no topo; só detalha o que quebrou (eval que já falhava antes não conta).
 reg_body="$(jq -r '
   .k as $k | .regressao as $r |
-  ($r | map(select(.antes == $k and .ok < $k))) as $quebrou |
-  ($r | map(select(.antes < $k and .ok < $k))) as $ja |
+  ($r | map(select(.integra and .ok < $k))) as $quebrou |
+  ($r | map(select((.integra | not) and .ok < $k))) as $ja |
   ($r | map(.eval) | unique) as $verif |
   def cel: gsub("\\s*\n\\s*"; " ");
   "", "### Regressão", "",
@@ -220,7 +223,7 @@ reg_body="$(jq -r '
    elif ($quebrou | length) == 0 then "**Nenhuma regressão** — evals verificadas: \($verif | map("`\(.)`") | join(", "))."
    else ($quebrou | map(.eval) | unique | length) as $ne | "**\($ne) \(if $ne == 1 then "eval quebrou" else "evals quebraram" end)** (\($quebrou | length) \(if ($quebrou | length) == 1 then "critério" else "critérios" end)); verificadas: \($verif | map("`\(.)`") | join(", "))." end),
   ($quebrou[] | "- `\(.eval)` — \(.criterio | cel) — \(.falhas | map(cel) | join("; "))"),
-  (if ($ja | length) > 0 then "", "Já falhavam antes do PR (não contam como regressão): \($ja | map("`\(.eval)`: \(.criterio | cel)") | join("; "))." else empty end),
+  (if ($quebrou | length) > 0 and ($ja | length) > 0 then "", "Já falhavam antes do PR (não contam como regressão): \($ja | map("`\(.eval)`: \(.criterio | cel)") | join("; "))." else empty end),
   "",
   "_Regras em `hooks/eval-rules.md`; evals guardadas em `evals/`. Critério passa no pass^k só se passou nas k execuções. Antes = execuções ok no código sem o PR (referência, não entra no veredito do PR; na regressão, falha que já havia antes não conta)._"
 ' <<<"$res")" || die "falha ao montar a seção de regressão; eval não registrada" "comentário não montado"
@@ -232,14 +235,17 @@ now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
 url="$(gh pr comment "$pr_url" --body-file - <<<"$body")" || die "falha ao registrar a eval no PR" "comentário não publicado no PR"
 # Título final: "passou" ou "falhou <critérios que falharam>/<total>".
 desfecho="$(jq -r '.k as $k | (if .passou then "passou" else "falhou \([.criterios[] | select(.ok < $k)] | length)/\(.criterios | length)" end)
-  + ([.regressao[] | select(.antes == $k and .ok < $k)] | if length > 0 then " · \(length) regressão(ões)" else "" end)' <<<"$res")"
-jq -r '.k as $k | (.criterios[] | "\(if .ok == $k then "✅" else "❌" end) \(.num). \(.criterio) (antes \(.antes)/\($k), depois \(.ok)/\($k))"), "", "eval \(if .passou then "passou" else "falhou" end)", (.regressao[] | "\(if .antes == $k and .ok < $k then "❌ regressão" elif .ok < $k then "⚠️ já falhava" else "✅" end): \(.eval) — \(.criterio)")' <<<"$res" >&2
+  + ([.regressao[] | select(.integra and .ok < $k)] | if length > 0 then " · \(length) regressão(ões)" else "" end)' <<<"$res")"
+jq -r '.k as $k | (.criterios[] | "\(if .ok == $k then "✅" else "❌" end) \(.num). \(.criterio) (antes \(.antes)/\($k), depois \(.ok)/\($k))"), "", "eval \(if .passou then "passou" else "falhou" end)", (.regressao[] | "\(if .integra and .ok < $k then "❌ regressão" elif .ok < $k then "⚠️ já falhava" else "✅" end): \(.eval) — \(.criterio)")' <<<"$res" >&2
 # Eval do PR passou: guarda os critérios em evals/ (editável, versionado) para as próximas evals de regressão.
 if [[ "$(jq .passou <<<"$res")" == true ]]; then
-  mkdir -p "$root/evals" && jq -n --arg id "pr-$pr_num" --arg titulo "$(gh pr view "$pr_url" --json title -q .title 2>/dev/null)" \
+  mkdir -p "$root/evals" || die "não consegui criar evals/; eval registrada, mas os critérios não foram guardados" "evals/ não criado"
+  jq -n --arg id "pr-$pr_num" --arg titulo "$(gh pr view "$pr_url" --json title -q .title 2>/dev/null)" \
     --rawfile arq "$base-arquivos.txt" --slurpfile c "$crit" \
-    '{id: $id, titulo: $titulo, arquivos: ($arq | split("\n") | map(select(length > 0))), criterios: $c[0].criterios}' >"$root/evals/pr-$pr_num.json" \
-    && echo "evals/pr-$pr_num.json guardada: faça commit e push dela." >&2
+    '{id: $id, titulo: $titulo, arquivos: ($arq | split("\n") | map(select(length > 0))), criterios: $c[0].criterios}' >"$base-guardar.json" \
+    && mv "$base-guardar.json" "$root/evals/pr-$pr_num.json" \
+    || die "não consegui gravar evals/pr-$pr_num.json; eval registrada, mas os critérios não foram guardados" "evals/pr-$pr_num.json não gravado"
+  echo "evals/pr-$pr_num.json guardada: faça commit e push dela." >&2
 fi
 devolve
 echo "$url"
