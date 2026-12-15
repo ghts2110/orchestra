@@ -36,14 +36,17 @@ base="$dir/eval-pr-$pr_num-$(date +%Y%m%d-%H%M%S)"
 ctx="$base.md"
 
 # Hive: o pane da eval mostra a saída (stderr) e o título acompanha cada etapa.
-hpane= desfecho=
+hpane= desfecho= pids=()
 titulo() { [[ -z "$hpane" ]] || tmux set -p -t "$hpane" @titulo "Eval PR #$pr_num · $1" 2>/dev/null; }
 die() { echo "$1" >&2; desfecho="falhou: ${2:-$1}"; exit 1; } # <mensagem> [motivo curto pro título]
 limpa() {
+  # Interrompida: as execuções paralelas não seguem gastando Codex (nem rodam no worktree removido).
+  (( ${#pids[@]} == 0 )) || kill "${pids[@]}" 2>/dev/null
   [[ -z "${wt:-}" ]] || git -C "$root" worktree remove --force "$wt" 2>/dev/null
   [[ -n "$hpane" ]] || return 0
   titulo "${desfecho:-falhou: interrompida}"
   tmux set -p -t "$hpane" @status pronto 2>/dev/null
+  exec 2>&-; sleep 0.3  # fecha o tee: o resto da saída chega ao arquivo antes do aviso de fim
   : >"$base.andamento.fim"
 }
 trap limpa EXIT
@@ -51,7 +54,8 @@ trap 'exit 1' INT TERM HUP
 if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null \
   && sess="$(tmux display -p -t "$TMUX_PANE" '#{session_id}' 2>/dev/null)" && [[ -n "$sess" ]]; then
   : >"$base.andamento"
-  printf -v inner 'tail -n +1 -f %q & t=$!; while [[ ! -e %q ]]; do sleep 0.5; done; sleep 0.5; kill $t; echo; read -rn1 -p "fim — tecle algo"' "$base.andamento" "$base.andamento.fim"
+  # A janela também fecha o tail se a eval morrer sem passar por limpa() (SIGKILL), marcando o pane pronto.
+  printf -v inner 'tail -n +1 -f %q & t=$!; while [[ ! -e %q ]] && kill -0 %d 2>/dev/null; do sleep 0.5; done; sleep 0.5; kill $t; [[ -e %q ]] || tmux set -p -t "$TMUX_PANE" @titulo "Eval PR #%s · falhou: interrompida" \\; set -p -t "$TMUX_PANE" @status pronto; echo; read -rn1 -p "fim — tecle algo"' "$base.andamento" "$base.andamento.fim" "$$" "$base.andamento.fim" "$pr_num"
   hpane="$(tmux new-window -d -n "eval-pr$pr_num" -P -F '#{pane_id}' -t "$sess:" -c "$PWD" "bash -c $(printf %q "$inner")" 2>/dev/null)" || hpane=
   if [[ -n "$hpane" ]]; then
     # Quem delega precisa de papel no hive; não sobrescreve um que já exista (ex.: o revisor).
@@ -89,7 +93,9 @@ codex_json() { # <schema> <saída> <prompt> [cwd]
 echo "Codex extraindo os critérios do PR $pr_num..." >&2
 titulo "extraindo critérios"
 crit="$base-criterios.json"
-codex_json "$here/eval-criteria-schema.json" "$crit" "Leia as regras da eval em $rules e o contexto do PR $pr_url em $ctx (não rode gh nem acesse a rede). Extraia os critérios conforme a seção 'Critérios' das regras. Responda só no formato JSON pedido, com os critérios em pt-br. Não altere arquivos." \
+# Em background + wait: com o trap de sinais, um comando em primeiro plano adiaria o SIGTERM até o Codex acabar.
+codex_json "$here/eval-criteria-schema.json" "$crit" "Leia as regras da eval em $rules e o contexto do PR $pr_url em $ctx (não rode gh nem acesse a rede). Extraia os critérios conforme a seção 'Critérios' das regras. Responda só no formato JSON pedido, com os critérios em pt-br. Não altere arquivos." &
+pids=($!); wait "${pids[0]}" \
   || { tail -n 20 "$crit.log" >&2; die "Codex falhou ao extrair os critérios" "critérios não extraídos"; }
 n="$(jq '.criterios | length' "$crit")"
 (( n > 0 )) || die "nenhum critério encontrado na issue/PR; eval não registrada" "nenhum critério na issue/PR"
@@ -105,7 +111,7 @@ Critérios:
 $lista"
 p_depois="Avalie o PR $pr_url. Leia as regras da eval em $rules (seção 'Julgamento') e o contexto do PR em $ctx (não rode gh nem acesse a rede); leia o código ao redor no repositório quando precisar. $fim"
 p_antes="Avalie o código ANTES da implementação do PR $pr_url: o repositório no diretório atual está no commit anterior ao PR, sem as mudanças dele. Leia as regras da eval em $rules (seção 'Julgamento', trocando 'código do PR' pelo código deste diretório) e o que o PR/issue pede em $ctx_antes (não rode gh nem acesse a rede). Julgue se o código deste diretório, como está, já atende cada critério; o que a descrição do PR promete não conta. $fim"
-pids=() depois=() antes=()
+pids=() depois=() antes=()  # a extração já terminou
 for i in $(seq "$k"); do
   depois+=("$base-depois$i.json"); codex_json "$here/eval-schema.json" "$base-depois$i.json" "$p_depois" & pids+=($!)
   antes+=("$base-antes$i.json"); codex_json "$here/eval-schema.json" "$base-antes$i.json" "$p_antes" "$wt" & pids+=($!)
