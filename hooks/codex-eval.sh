@@ -37,6 +37,8 @@ root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ "$(git rev-parse HEAD)
 [[ -z "$(git status --porcelain)" ]] || { echo "há alterações locais não commitadas: o Codex julgaria código fora do PR. Faça commit/push ou stash antes" >&2; exit 1; }
 cd "$root" || exit 1
 "$here/codex-pr-context.sh" "$pr_url" --strict >"$ctx" || exit 1
+now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
+[[ "$now" == "$sha" ]] || { echo "o PR mudou durante a coleta (${sha:0:7} → ${now:0:7}); atualize o checkout e rode de novo" >&2; exit 1; }
 
 codex_json() { # <schema> <saída> <prompt>
   codex -a never -s read-only exec --output-schema "$1" -o "$2" "$3" </dev/null >"$2.log" 2>&1 && jq -e . "$2" >/dev/null 2>&1
