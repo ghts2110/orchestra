@@ -36,12 +36,14 @@ base="$dir/eval-pr-$pr_num-$(date +%Y%m%d-%H%M%S)"
 ctx="$base.md"
 
 # Hive: o pane da eval mostra a saída (stderr) e o título acompanha cada etapa.
-hpane= desfecho= pids=()
+hpane= desfecho= pids=() wt=  # wt vazio: um `wt` herdado do ambiente não pode virar alvo de limpa()
+# Encerra as execuções e seus descendentes (o codex roda num subshell dentro de cada uma) e espera saírem.
+mata() { local p; for p in "$@"; do mata $(pgrep -P "$p" 2>/dev/null); kill "$p" 2>/dev/null; done; }
 titulo() { [[ -z "$hpane" ]] || tmux set -p -t "$hpane" @titulo "Eval PR #$pr_num · $1" 2>/dev/null; }
 die() { echo "$1" >&2; desfecho="falhou: ${2:-$1}"; exit 1; } # <mensagem> [motivo curto pro título]
 limpa() {
   # Interrompida: as execuções paralelas não seguem gastando Codex (nem rodam no worktree removido).
-  (( ${#pids[@]} == 0 )) || kill "${pids[@]}" 2>/dev/null
+  (( ${#pids[@]} == 0 )) || { mata "${pids[@]}"; wait "${pids[@]}" 2>/dev/null; }
   [[ -z "${wt:-}" ]] || git -C "$root" worktree remove --force "$wt" 2>/dev/null
   [[ -n "$hpane" ]] || return 0
   titulo "${desfecho:-falhou: interrompida}"
@@ -124,7 +126,7 @@ while (( ${#pend[@]} )); do
   resto=()
   for j in "${pend[@]}"; do
     kill -0 "${pids[$j]}" 2>/dev/null && { resto+=("$j"); continue; }
-    wait "${pids[$j]}" || { kill "${pids[@]}" 2>/dev/null; tail -n 20 "${saidas[$j]}.log" >&2; die "execução do Codex falhou (${saidas[$j]##*/}); eval não registrada" "execução do Codex com erro"; }
+    wait "${pids[$j]}" || { tail -n 20 "${saidas[$j]}.log" >&2; die "execução do Codex falhou (${saidas[$j]##*/}); eval não registrada" "execução do Codex com erro"; }
     feitas=$((feitas + 1)); titulo "$nome · $feitas/$((2 * k)) execuções"
   done
   pend=(${resto[@]+"${resto[@]}"})
@@ -161,6 +163,9 @@ body="$(jq -r --arg sha "${sha:0:7}" --arg mb "${mb:0:7}" "
   \"_Regras em \`hooks/eval-rules.md\`. Critério passa no pass^k só se passou nas k execuções. Antes = execuções ok no código sem o PR (referência, não entra no veredito)._\"
 " <<<"$res")" || die "falha ao montar o comentário; eval não registrada" "comentário não montado"
 
+# O PR pode ter mudado durante os julgamentos: aí o resultado seria de um commit que já não é o do PR.
+now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
+[[ "$now" == "$sha" ]] || die "o PR mudou durante a eval (${sha:0:7} → ${now:0:7}); eval não registrada, rode de novo" "PR mudou durante a eval"
 url="$(gh pr comment "$pr_url" --body-file - <<<"$body")" || die "falha ao registrar a eval no PR" "comentário não publicado no PR"
 # Título final: "passou" ou "falhou <critérios que falharam>/<total>".
 desfecho="$(jq -r '.k as $k | if .passou then "passou" else "falhou \([.criterios[] | select(.ok < $k)] | length)/\(.criterios | length)" end' <<<"$res")"
