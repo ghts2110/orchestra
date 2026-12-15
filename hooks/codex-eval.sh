@@ -15,7 +15,8 @@
 #    julga relacionadas ao que o PR mexe entram nas mesmas execuções; o comentário traz
 #    uma seção própria dizendo se alguma quebrou. Eval que já falhava antes não conta.
 #    Se a eval do PR passa, os critérios dela são gravados em evals/pr-<n>.json (commitar).
-# O resultado é registrado como comentário no PR e a URL dele vai pro stdout.
+# O resultado é registrado como comentário no PR e a URL dele vai pro stdout. Reavaliar o mesmo PR
+# edita o comentário de eval anterior (o mais recente, se houver vários) em vez de criar outro.
 #
 # k = ORCHESTRA_EVAL_K (padrão 3). O Codex roda sem rede e somente leitura.
 # Dentro do tmux (issue #21), a eval aparece no hive numa janela própria, como agente
@@ -234,10 +235,25 @@ reg_body="$(jq -r '
 ' <<<"$res")" || die "falha ao montar a seção de regressão; eval não registrada" "comentário não montado"
 body+=$'\n'"$reg_body"
 
-# O PR pode ter mudado durante os julgamentos: aí o resultado seria de um commit que já não é o do PR.
+# Reavaliação (issue #29): edita o comentário de eval mais recente do próprio usuário em vez de criar outro.
+# Sem comentário anterior (ou apagado entre a busca e a edição), cria um novo.
+repo_api="${pr_url#https://github.com/}"; repo_api="${repo_api%/pull/*}"
+# Só o 404 (comentário apagado) cai em "criar novo"; outra falha da API aborta, pra não duplicar o comentário.
+eu="$(gh api user -q .login)" || die "falha ao consultar o usuário do gh; eval não registrada" "usuário do gh não consultado"
+lista="$(gh api --paginate "repos/$repo_api/issues/$pr_num/comments")" || die "falha ao listar os comentários do PR; eval não registrada" "comentários não listados"
+cid="$(jq -rs --arg eu "$eu" '[.[][] | select(.user.login == $eu and (.body | startswith("🧪 **Eval pass^k do Codex**")))] | last | .id // empty' <<<"$lista")" \
+  || die "falha ao ler os comentários do PR; eval não registrada" "comentários não lidos"
+# O PR pode ter mudado durante os julgamentos e a busca do comentário: aí o resultado seria de um commit que já não é o do PR.
 now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
 [[ "$now" == "$sha" ]] || die "o PR mudou durante a eval (${sha:0:7} → ${now:0:7}); eval não registrada, rode de novo" "PR mudou durante a eval"
-url="$(gh pr comment "$pr_url" --body-file - <<<"$body")" || die "falha ao registrar a eval no PR" "comentário não publicado no PR"
+url=
+if [[ -n "$cid" ]]; then
+  if ! url="$(jq -n --arg b "$body" '{body: $b}' | gh api -X PATCH "repos/$repo_api/issues/comments/$cid" --input - -q .html_url 2>"$base-patch.err")"; then
+    grep -q "(HTTP 404)" "$base-patch.err" || die "falha ao editar o comentário da eval: $(<"$base-patch.err"); eval não registrada" "comentário não editado"
+    url=
+  fi
+fi
+[[ -n "$url" ]] || url="$(gh pr comment "$pr_url" --body-file - <<<"$body")" || die "falha ao registrar a eval no PR" "comentário não publicado no PR"
 # Título final: "passou" ou "falhou <critérios que falharam>/<total>".
 desfecho="$(jq -r '.k as $k | (if .passou then "passou" else "falhou \([.criterios[] | select(.ok < $k)] | length)/\(.criterios | length)" end)
   + ([.regressao[] | select(.integra and .fval > 0)] | if length > 0 then " · \(length) regressão(ões)" else "" end)' <<<"$res")"
