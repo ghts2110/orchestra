@@ -87,7 +87,7 @@ read -r sha base_ref < <(gh pr view "$pr_url" --json headRefOid,baseRefName -q '
 # O Codex lê o código do checkout atual: ele precisa estar no commit avaliado.
 root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ "$(git rev-parse HEAD)" == "$sha" ]] \
   || die "rode dentro do checkout do PR, no head dele (${sha:0:7}): git pull ou gh pr checkout $pr_num" "checkout fora do head do PR"
-[[ -z "$(git status --porcelain)" ]] || die "há alterações locais não commitadas: o Codex julgaria código fora do PR. Faça commit/push ou stash antes" "alterações locais não commitadas"
+[[ -z "$(git status --porcelain)" ]] || die "há alterações locais não commitadas: o Codex julgaria código fora do PR. Faça commit/push ou stash antes (se for o evals/pr-<n>.json gravado pela eval anterior, commite e dê push dele)" "alterações locais não commitadas"
 cd "$root" || die "não consegui entrar em $root" "repositório inacessível"
 "$here/codex-pr-context.sh" "$pr_url" --strict >"$ctx" || die "falha ao coletar o contexto do PR" "contexto do PR não coletado"
 now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
@@ -116,13 +116,12 @@ pids=($!); wait "${pids[0]}"; st=$?; pids=(); (( st == 0 )) \
   || { tail -n 20 "$crit.log" >&2; die "Codex falhou ao extrair os critérios" "critérios não extraídos"; }
 n="$(jq '.criterios | length' "$crit")"
 (( n > 0 )) || die "nenhum critério encontrado na issue/PR; eval não registrada" "nenhum critério na issue/PR"
-nome="$n critério$( ((n == 1)) || echo s)$( ((m == 0)) || echo " + $m de regressão")"
 
 # 1b. Evals guardadas relacionadas ao que o PR mexe (regressão). Sem evals guardadas, a seção diz que não havia.
-git diff --name-only "$mb" "$sha" >"$base-arquivos.txt" 2>/dev/null || die "falha ao listar os arquivos do PR" "arquivos do PR não listados"
+git diff --name-only "$mb" "$sha" -- . ":!evals" >"$base-arquivos.txt" 2>/dev/null || die "falha ao listar os arquivos do PR" "arquivos do PR não listados"
 guardadas="$base-guardadas.json"
 if compgen -G "$root/evals/*.json" >/dev/null; then
-  jq -s --arg own "pr-$pr_num" '[.[] | select(.id != $own)]' "$root"/evals/*.json >"$guardadas" \
+  jq -s --arg own "pr-$pr_num" '[.[] | select(.id != null and .id != $own)]' "$root"/evals/*.json >"$guardadas" \
     || die "evals/ com JSON inválido" "evals/ inválido"
 else
   echo '[]' >"$guardadas"
@@ -135,11 +134,12 @@ if (( $(jq length "$guardadas") > 0 )); then
   codex_json "$here/eval-relacionadas-schema.json" "$rel" "Leia as evals guardadas em $guardadas (cada uma com id, titulo, arquivos e criterios), a lista de arquivos alterados pelo PR em $base-arquivos.txt e o contexto do PR em $ctx (não rode gh nem acesse a rede). Escolha as evals de funcionalidades relacionadas ao que o PR mexe: mesmos arquivos ou áreas, mesma funcionalidade ou dependências diretas; leia o código do repositório quando precisar. Responda só no formato JSON pedido, com os ids das evals relacionadas (vazio se nenhuma). Não altere arquivos." &
   pids=($!); wait "${pids[0]}"; st=$?; pids=(); (( st == 0 )) \
     || { tail -n 20 "$rel.log" >&2; die "Codex falhou ao escolher as evals relacionadas" "evals relacionadas não escolhidas"; }
-  jq --slurpfile r "$rel" '[.[] | select(.id as $i | $r[0].relacionadas | index($i)) | .id as $id | .criterios[] | {eval: $id, criterio: .}]' "$guardadas" >"$reg"
+  jq --slurpfile r "$rel" '[.[] | select(.id as $i | $r[0].relacionadas | index($i)) | .id as $id | (.criterios // [])[] | {eval: $id, criterio: .}]' "$guardadas" >"$reg"
 else
   echo '[]' >"$reg"
 fi
 m="$(jq length "$reg")"
+nome="$n critério$( ((n == 1)) || echo s)$( ((m == 0)) || echo " + $m de regressão")"
 todos="$base-todos.json"  # critérios do PR seguidos dos de regressão: as mesmas execuções julgam tudo
 jq --slurpfile r "$reg" '{criterios: (.criterios + [$r[0][].criterio])}' "$crit" >"$todos"
 lista="$(jq -r --slurpfile r "$reg" '[.criterios[] | gsub("\\s*\n\\s*"; " ")] as $p | ([$p[] | {t: .}] + [$r[0][] | {t: "[regressão — eval \(.eval)] \(.criterio | gsub("\\s*\n\\s*"; " "))"}]) | to_entries[] | "\(.key + 1). \(.value.t)"' "$crit")"
