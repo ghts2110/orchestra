@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["criterios"],
+  "properties": {
+    "criterios": { "type": "array", "items": { "type": "string" } }
+  }
+}
