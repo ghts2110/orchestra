@@ -15,6 +15,11 @@ Lidas por `hooks/codex-eval.sh` e passadas ao Codex. Edite este arquivo para mud
 - `passou` só é verdadeiro se a implementação cobre o critério por completo, inclusive casos de borda óbvios. Parcial, ausente ou com bug que quebra o comportamento = falhou.
 - O `motivo` cita onde (arquivo:linha) o critério é atendido ou o que falta, em no máximo 2 frases curtas.
 
+## Antes da implementação
+
+- Além do PR, k execuções julgam os mesmos critérios no código anterior ao PR (merge-base com a base), sem o diff.
+- Serve de referência: mostra o que a implementação mudou. Não entra no veredito.
+
 ## Agregação
 
 - Um critério passa no pass^k só se passou nas k execuções.
