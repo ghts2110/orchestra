@@ -235,9 +235,6 @@ reg_body="$(jq -r '
 ' <<<"$res")" || die "falha ao montar a seção de regressão; eval não registrada" "comentário não montado"
 body+=$'\n'"$reg_body"
 
-# O PR pode ter mudado durante os julgamentos: aí o resultado seria de um commit que já não é o do PR.
-now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
-[[ "$now" == "$sha" ]] || die "o PR mudou durante a eval (${sha:0:7} → ${now:0:7}); eval não registrada, rode de novo" "PR mudou durante a eval"
 # Reavaliação (issue #29): edita o comentário de eval mais recente do próprio usuário em vez de criar outro.
 # Sem comentário anterior (ou apagado entre a busca e a edição), cria um novo.
 repo_api="${pr_url#https://github.com/}"; repo_api="${repo_api%/pull/*}"
@@ -246,10 +243,13 @@ eu="$(gh api user -q .login)" || die "falha ao consultar o usuário do gh; eval 
 lista="$(gh api --paginate "repos/$repo_api/issues/$pr_num/comments")" || die "falha ao listar os comentários do PR; eval não registrada" "comentários não listados"
 cid="$(jq -rs --arg eu "$eu" '[.[][] | select(.user.login == $eu and (.body | startswith("🧪 **Eval pass^k do Codex**")))] | last | .id // empty' <<<"$lista")" \
   || die "falha ao ler os comentários do PR; eval não registrada" "comentários não lidos"
+# O PR pode ter mudado durante os julgamentos e a busca do comentário: aí o resultado seria de um commit que já não é o do PR.
+now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
+[[ "$now" == "$sha" ]] || die "o PR mudou durante a eval (${sha:0:7} → ${now:0:7}); eval não registrada, rode de novo" "PR mudou durante a eval"
 url=
 if [[ -n "$cid" ]]; then
   if ! url="$(jq -n --arg b "$body" '{body: $b}' | gh api -X PATCH "repos/$repo_api/issues/comments/$cid" --input - -q .html_url 2>"$base-patch.err")"; then
-    grep -q "404" "$base-patch.err" || die "falha ao editar o comentário da eval: $(<"$base-patch.err"); eval não registrada" "comentário não editado"
+    grep -q "(HTTP 404)" "$base-patch.err" || die "falha ao editar o comentário da eval: $(<"$base-patch.err"); eval não registrada" "comentário não editado"
     url=
   fi
 fi
