@@ -32,23 +32,34 @@ rules="$here/eval-rules.md"
 pr_num="${pr_url##*/}"
 dir="${TMPDIR:-/tmp}/orchestra-codex-review"
 mkdir -p "$dir"
-base="$dir/eval-pr-$pr_num-$(date +%Y%m%d-%H%M%S)"
+base="$dir/eval-pr-$pr_num-$(date +%Y%m%d-%H%M%S)-$$"  # $$: duas evals no mesmo segundo não dividem arquivos
 ctx="$base.md"
 
 # Hive: o pane da eval mostra a saída (stderr) e o título acompanha cada etapa.
 hpane= desfecho= pids=() wt=  # wt vazio: um `wt` herdado do ambiente não pode virar alvo de limpa()
 # Encerra as execuções e seus descendentes (o codex roda num subshell dentro de cada uma) e espera saírem.
-mata() { local p; for p in "$@"; do mata $(pgrep -P "$p" 2>/dev/null); kill "$p" 2>/dev/null; done; }
+# `mortos` guarda todos, pra limpa() esperar também os descendentes saírem antes de remover o worktree.
+mortos=()
+mata() { local p; for p in "$@"; do mata $(pgrep -P "$p" 2>/dev/null); kill "$p" 2>/dev/null && mortos+=("$p"); done; }
+# No tmux o stderr vai só pro arquivo que a janela mostra; devolve() repassa tudo ao stderr original
+# de uma vez (síncrono: a saída chega inteira e antes da URL, que fica na última linha).
+desvio=
+devolve() { [[ -n "$desvio" ]] || return 0; exec 2>&3 3>&-; desvio=; cat "$base.andamento" >&2; }
 titulo() { [[ -z "$hpane" ]] || tmux set -p -t "$hpane" @titulo "Eval PR #$pr_num · $1" 2>/dev/null; }
 die() { echo "$1" >&2; desfecho="falhou: ${2:-$1}"; exit 1; } # <mensagem> [motivo curto pro título]
 limpa() {
+  devolve
   # Interrompida: as execuções paralelas não seguem gastando Codex (nem rodam no worktree removido).
   (( ${#pids[@]} == 0 )) || { mata "${pids[@]}"; wait "${pids[@]}" 2>/dev/null; }
+  local _ p
+  for _ in $(seq 50); do  # até ~5s pros descendentes (codex) saírem
+    for p in ${mortos[@]+"${mortos[@]}"}; do kill -0 "$p" 2>/dev/null && break; p=; done
+    [[ -n "${p:-}" ]] || break; sleep 0.1
+  done
   [[ -z "${wt:-}" ]] || git -C "$root" worktree remove --force "$wt" 2>/dev/null
   [[ -n "$hpane" ]] || return 0
   titulo "${desfecho:-falhou: interrompida}"
   tmux set -p -t "$hpane" @status pronto 2>/dev/null
-  exec 2>&-; sleep 0.3  # fecha o tee: o resto da saída chega ao arquivo antes do aviso de fim
   : >"$base.andamento.fim"
 }
 trap limpa EXIT
@@ -63,7 +74,7 @@ if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null \
     # Quem delega precisa de papel no hive; não sobrescreve um que já exista (ex.: o revisor).
     [[ -n "$(tmux show -pqv -t "$TMUX_PANE" @papel 2>/dev/null)" ]] || tmux set -p -t "$TMUX_PANE" @papel executa 2>/dev/null
     "$here/hive-mark.sh" "$hpane" "$TMUX_PANE" avalia "Eval PR #$pr_num · coletando o contexto"
-    exec 2> >(tee -a "$base.andamento" >&2)
+    exec 3>&2 2>>"$base.andamento"; desvio=1
   fi
 fi
 
@@ -97,7 +108,7 @@ titulo "extraindo critérios"
 crit="$base-criterios.json"
 # Em background + wait: com o trap de sinais, um comando em primeiro plano adiaria o SIGTERM até o Codex acabar.
 codex_json "$here/eval-criteria-schema.json" "$crit" "Leia as regras da eval em $rules e o contexto do PR $pr_url em $ctx (não rode gh nem acesse a rede). Extraia os critérios conforme a seção 'Critérios' das regras. Responda só no formato JSON pedido, com os critérios em pt-br. Não altere arquivos." &
-pids=($!); wait "${pids[0]}" \
+pids=($!); wait "${pids[0]}"; st=$?; pids=(); (( st == 0 )) \
   || { tail -n 20 "$crit.log" >&2; die "Codex falhou ao extrair os critérios" "critérios não extraídos"; }
 n="$(jq '.criterios | length' "$crit")"
 (( n > 0 )) || die "nenhum critério encontrado na issue/PR; eval não registrada" "nenhum critério na issue/PR"
@@ -126,7 +137,8 @@ while (( ${#pend[@]} )); do
   resto=()
   for j in "${pend[@]}"; do
     kill -0 "${pids[$j]}" 2>/dev/null && { resto+=("$j"); continue; }
-    wait "${pids[$j]}" || { tail -n 20 "${saidas[$j]}.log" >&2; die "execução do Codex falhou (${saidas[$j]##*/}); eval não registrada" "execução do Codex com erro"; }
+    wait "${pids[$j]}"; st=$?; unset "pids[$j]"  # já colhido: limpa() não sinaliza um PID que pode ter sido reaproveitado
+    (( st == 0 )) || { tail -n 20 "${saidas[$j]}.log" >&2; die "execução do Codex falhou (${saidas[$j]##*/}); eval não registrada" "execução do Codex com erro"; }
     feitas=$((feitas + 1)); titulo "$nome · $feitas/$((2 * k)) execuções"
   done
   pend=(${resto[@]+"${resto[@]}"})
@@ -170,4 +182,5 @@ url="$(gh pr comment "$pr_url" --body-file - <<<"$body")" || die "falha ao regis
 # Título final: "passou" ou "falhou <critérios que falharam>/<total>".
 desfecho="$(jq -r '.k as $k | if .passou then "passou" else "falhou \([.criterios[] | select(.ok < $k)] | length)/\(.criterios | length)" end' <<<"$res")"
 jq -r '.k as $k | (.criterios[] | "\(if .ok == $k then "✅" else "❌" end) \(.num). \(.criterio) (antes \(.antes)/\($k), depois \(.ok)/\($k))"), "", "eval \(if .passou then "passou" else "falhou" end)"' <<<"$res" >&2
+devolve
 echo "$url"
