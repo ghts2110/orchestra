@@ -1,0 +1,21 @@
+{
+  "id": "pr-28",
+  "titulo": "Eval - regressão com as evals guardadas próximas ao PR",
+  "arquivos": [
+    ".claude/commands/avaliar-review.md",
+    "README.md",
+    "hooks/codex-eval.sh",
+    "hooks/eval-relacionadas-schema.json",
+    "hooks/eval-rules.md"
+  ],
+  "criterios": [
+    "Os critérios de cada eval ficam armazenados no repositório, editáveis e versionados junto com o código.",
+    "Além das evals novas do PR, são executadas as evals guardadas relacionadas aos arquivos, áreas, funcionalidades ou dependências diretas afetados pelo PR.",
+    "Os resultados das evals novas e das regressões aparecem no mesmo comentário, com a seção de regressão separada da tabela das evals novas.",
+    "O topo da seção de regressão informa claramente que não houve regressões ou quantas evals quebraram.",
+    "Para cada regressão, o comentário identifica a eval, o critério que falhou, o ponto da quebra e a mudança do PR que a causou.",
+    "Quando nenhuma regressão é detectada, a seção apresenta somente o resumo e a lista das evals verificadas, sem detalhamento.",
+    "Quando não há evals relacionadas, a seção de regressão informa que não havia evals próximas para verificar.",
+    "Uma eval guardada que já falhava em qualquer critério antes do PR não é contabilizada como regressão causada por ele."
+  ]
+}
