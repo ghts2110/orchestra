@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Instala os comandos do repositório (.claude/commands/*.md) em ~/.claude/commands
+# como symlinks, para que todo repositório rode a mesma versão (o repositório é a
+# única fonte de verdade). Rode de novo após adicionar um comando; atualizar um
+# existente não exige nada (o symlink aponta para o arquivo do clone).
+#
+# Se já existir um arquivo comum com o mesmo nome, ele é guardado como
+# <nome>.md.bak antes de ser substituído.
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+dest="${CLAUDE_COMMANDS_DIR:-$HOME/.claude/commands}"
+mkdir -p "$dest"
+
+for src in "$repo"/.claude/commands/*.md; do
+  [ -e "$src" ] || continue
+  name="$(basename "$src")"
+  target="$dest/$name"
+  if [ -L "$target" ] && [ "$(readlink "$target")" = "$src" ]; then
+    echo "ok        $name"
+    continue
+  fi
+  if [ -e "$target" ] && [ ! -L "$target" ]; then
+    mv "$target" "$target.bak"
+    echo "backup    $name -> $name.bak"
+  fi
+  ln -sfn "$src" "$target"
+  echo "instalado $name"
+done

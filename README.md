@@ -54,7 +54,7 @@ Sem copiar o hook: mantenha **um** clone do orchestra na `main` e registre o hoo
 {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/caminho/para/orchestra/hooks/codex-review-on-pr.sh"}]}]}}
 ```
 
-Depois é só ligar a flag em cada repositório (ou a global). Para ter o `/avaliar-review` nos outros projetos, copie `.claude/commands/avaliar-review.md` para `~/.claude/commands/`.
+Depois é só ligar a flag em cada repositório (ou a global). Para ter o `/avaliar-review` nos outros projetos, rode `hooks/install-commands.sh` no clone: ele cria em `~/.claude/commands/` um symlink para cada comando de `.claude/commands/` (o repositório é a única fonte de verdade; um arquivo comum com o mesmo nome vira `.bak`). Atualizar o clone (`git pull`) atualiza o comando em todos os repositórios; só rode o script de novo ao adicionar um comando.
 
 No próprio orchestra o hook já está registrado em `.claude/settings.json`; não registre também no global, senão ele roda duas vezes. Sem `codex` ou `jq` no PATH, o PR abre normalmente.
 
