@@ -25,9 +25,17 @@ for src in "$repo"/.claude/commands/*.md; do
     echo "ok        $name"
     continue
   fi
+  if [ -d "$target" ] && [ ! -L "$target" ]; then
+    echo "erro: $target é um diretório; remova ou renomeie antes de instalar" >&2
+    exit 1
+  fi
   if [ -e "$target" ] && [ ! -L "$target" ]; then
     bak="$target.bak"
-    [ -e "$bak" ] && bak="$target.$(date +%Y%m%d%H%M%S).bak"
+    n=0
+    while [ -e "$bak" ] || [ -L "$bak" ]; do
+      n=$((n + 1))
+      bak="$target.$(date +%Y%m%d%H%M%S).$n.bak"
+    done
     mv "$target" "$bak"
     echo "backup    $name -> $(basename "$bak")"
   fi
