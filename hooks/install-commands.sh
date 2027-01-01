@@ -12,6 +12,11 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="${CLAUDE_COMMANDS_DIR:-$HOME/.claude/commands}"
 mkdir -p "$dest"
 
+if [ "$(cd "$dest" && pwd -P)" = "$(cd "$repo/.claude/commands" && pwd -P)" ]; then
+  echo "o destino ($dest) é o próprio .claude/commands do repositório; nada a instalar" >&2
+  exit 1
+fi
+
 for src in "$repo"/.claude/commands/*.md; do
   [ -e "$src" ] || continue
   name="$(basename "$src")"
@@ -21,9 +26,13 @@ for src in "$repo"/.claude/commands/*.md; do
     continue
   fi
   if [ -e "$target" ] && [ ! -L "$target" ]; then
-    mv "$target" "$target.bak"
-    echo "backup    $name -> $name.bak"
+    bak="$target.bak"
+    [ -e "$bak" ] && bak="$target.$(date +%Y%m%d%H%M%S).bak"
+    mv "$target" "$bak"
+    echo "backup    $name -> $(basename "$bak")"
   fi
+  verbo="instalado"
+  [ -L "$target" ] && verbo="reapontado"
   ln -sfn "$src" "$target"
-  echo "instalado $name"
+  echo "$verbo $name"
 done
