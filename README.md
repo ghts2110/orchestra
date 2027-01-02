@@ -18,6 +18,19 @@ Ao abrir um PR com `gh pr create`, o hook `hooks/codex-review-on-pr.sh` aciona o
 
 O review e a eval usam modelo e esforço de raciocínio fixos, definidos em `hooks/codex-model.sh` (padrão `gpt-6.2-sol` em `medium`: perto do `gpt-6.3-astra` por um quinto do preço por token), para custo e qualidade não variarem com o padrão do CLI. Para trocar, edite os padrões do arquivo ou defina `ORCHESTRA_CODEX_MODEL` e `ORCHESTRA_CODEX_EFFORT` no ambiente.
 
+Medição (issue #45): `gpt-6.2-sol` e `gpt-6-luna` em low, medium e high, em 3 PRs já revisados (review) e 2 evals guardadas, 3 execuções cada (eval). O `gpt-6.3-astra` ficou de fora: custa mais por token que os dois.
+
+| Modelo / esforço | Tokens no review (3 PRs) | Apontamentos | Eval: estável nas 3 execuções? |
+|---|---|---|---|
+| sol low | 81 mil | 9 | não (critério oscilou entre passou e falhou) |
+| **sol medium** | 109 mil | 11 | sim |
+| sol high | 139 mil | 12 | sim, mas 27% mais tokens que o medium |
+| luna low | 68 mil | 3 | não (falhou critérios sem evidência) |
+| luna medium | 84 mil | 2 | sim, mas aprova tudo |
+| luna high | 84 mil | 1 | sim, mas aprova tudo |
+
+O luna gasta quase tantos tokens quanto o sol e acha muito menos; na eval aprovou critérios que o sol reprova com motivo verificável. O `sol medium` fica como padrão de review e eval: o `high` só acrescenta um apontamento por mais 27% de tokens, e o `low` perde consistência na eval. Amostra pequena (3 PRs, 2 evals); o julgamento de procedência dos apontamentos foi feito por leitura, não por execução.
+
 A eval reaproveita o `evals/pr-<n>.json` já guardado: não cria critérios novos e, ao reavaliar, só reexecuta os que falharam (ver "Reaproveitar a eval guardada" em `hooks/eval-rules.md`).
 
 ### Comandos
