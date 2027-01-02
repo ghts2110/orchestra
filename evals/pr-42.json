@@ -1,0 +1,12 @@
+{
+  "id": "pr-42",
+  "titulo": "Comandos - instalar os do repositório por symlink",
+  "arquivos": [
+    ".claude/commands/avaliar-review.md",
+    "README.md",
+    "hooks/install-commands.sh"
+  ],
+  "criterios": [
+    "Os comandos do repositório têm uma única fonte de verdade, de modo que todos os repositórios executem a mesma versão atualizada, inclusive o `/avaliar-review` com o passo da eval e o tratamento de reviews sem apontamentos."
+  ]
+}
