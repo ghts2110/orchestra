@@ -6,7 +6,7 @@ O padrão é o **menor modelo que dá conta**. Opus não é o padrão global: é
 
 ## Único escritor
 
-Só um agente escreve código por vez. As tarefas do plano são implementadas uma de cada vez, em ordem, cada uma por um subagente **Sonnet** que devolve só um resumo (o que mudou, em quais arquivos, resultado dos testes), sem colar o código de volta. Assim o contexto do Opus não cresce a cada rodada, e não há escrita em paralelo, que gera decisões conflitantes. O Opus só edita código depois que o Sonnet falhou 2 vezes na mesma tarefa (ver "Subir de modelo após falha").
+Só um agente escreve código por vez. As tarefas do plano são implementadas uma de cada vez, em ordem, cada uma por um subagente **Sonnet** que devolve só um resumo (o que mudou, em quais arquivos, resultado dos testes), sem colar o código de volta. Assim o contexto do Opus não cresce a cada rodada, e não há escrita em paralelo, que gera decisões conflitantes. O Opus só edita código depois que o Sonnet falhou 2 vezes na mesma tarefa (ver "Escalonamento após falha").
 
 ## Papéis
 
@@ -24,11 +24,11 @@ Aplique na ordem; o primeiro que casar define o modelo. Quem planeja (Opus) aind
 2. **Qualquer outra implementação** (escrever ou alterar código, testes ou documentação): **Sonnet**, sozinho e uma tarefa por vez. Vale também para tarefa pequena ou mecânica, para haver um único escritor.
 3. **Só coletar informação** (listar, contar, extrair, sem editar nada): **Haiku**.
 
-O tamanho do diff, falha anterior e eval guardada na área não mudam o modelo de quem implementa, que é sempre o Sonnet; servem ao planejador para ordenar as tarefas e reforçar os critérios de aceite. Se o diff real passar muito do estimado, o executor avisa o Opus no resumo, que decide se replaneja.
+O tamanho do diff, falha anterior e eval guardada na área não mudam o modelo de quem implementa, que é sempre o Sonnet; servem ao planejador para ordenar as tarefas e reforçar os critérios de aceite.
 
 Na dúvida entre decidir e implementar, escolha Opus.
 
-## Subir de modelo após falha
+## Escalonamento após falha
 
 Falha é: teste que não passa, critério de eval que falha, ou apontamento de review procedente devolvido. "Resultado que foge do que a tarefa pedia" também conta, mas só quem julga é o Opus (ao revisar) ou um teste/eval; o próprio modelo que implementou não se declara falho nem correto.
 
