@@ -5,6 +5,7 @@ Lidas por `hooks/codex-eval.sh` e passadas ao Codex. Edite este arquivo para mud
 ## Critérios
 
 - Os critérios são os comportamentos que a issue vinculada ao PR pede (lista de "Comportamento esperado", "Critérios de aceite" ou equivalente), na ordem em que aparecem.
+- Se a issue tem um comentário de plano (começa com `<!-- orchestra:plano -->`, gerado pelo `/planejar`), os critérios são os da seção "Critérios de aceite" dele; a lista do corpo da issue não entra à parte.
 - Sem issue vinculada, use o que a descrição do PR promete.
 - Só ignore itens marcados explicitamente como fora de escopo (ex.: "fora de escopo", "não faz parte", TODO). Um item que depende de algo ainda a definir vira critério sobre o que o PR entregou para ele.
 - Um critério por item, reescrito como uma frase verificável.
