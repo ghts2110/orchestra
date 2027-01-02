@@ -51,7 +51,7 @@ if [[ -z "${manual:-}" ]]; then
       slug="${pr_url#https://github.com/}"; slug="${slug%/pull/*}"
       scope=--global
       while read -r _ url _; do
-        url="${url%.git}"; url="${url#*github.com[:/]}"
+        url="${url%/}"; url="${url%.git}"; url="${url#*github.com[:/]}"
         [[ "$(tr '[:upper:]' '[:lower:]' <<<"$url")" == "$(tr '[:upper:]' '[:lower:]' <<<"$slug")" ]] && { scope=--includes; break; }
       done < <(git -C "${cwd:-$PWD}" remote -v 2>/dev/null | grep -i 'github\.com')
       if [[ "$(git -C "${cwd:-$PWD}" config $scope --type=bool --get orchestra.codexReview 2>/dev/null)" == false ]]; then exit 0; fi ;;
