@@ -123,6 +123,22 @@ if [[ -f "$guard" ]]; then
     | select((.k | type == "number") and (.criterios | type == "array") and (.ok | type == "array" and all(.[]; type == "number")) and (.antes | type == "array"))' "$guard" 2>/dev/null)" \
     || die "evals/pr-$pr_num.json inválida: 'ultima' malformada" "evals/pr-$pr_num.json inválida"
   echo "Reaproveitando os critérios de evals/pr-$pr_num.json." >&2
+  # Plano vigente na issue (último comentário `<!-- orchestra:plano -->` do contexto, antes dos comentários inline):
+  # se a seção "Critérios de aceite" dele difere da lista guardada, a do plano vale. `ultima` casa pelo texto,
+  # então critério igual mantém o resultado guardado e o novo ou reescrito roda.
+  plano_crit="$(awk '/^---- (COMENTÁRIOS INLINE E RESPOSTAS|DIFF) ----$/ {exit}
+    /^@[^ :]+: <!-- orchestra:plano -->/ {plano=1; sec=0; lista=""; next}
+    plano && /^(@[^ :]+: |---- )/ {plano=0}
+    plano && /^### / {sec = ($0 ~ /^### Critérios de aceite/)}
+    plano && sec && /^- \[[ xX]\] / {sub(/^- \[[ xX]\] /, ""); lista = lista $0 "\n"}
+    END {printf "%s", lista}' "$ctx")"
+  if [[ -n "$plano_crit" ]]; then
+    plano_json="$(jq -Rn '[inputs | select(length > 0)]' <<<"$plano_crit")" || die "não consegui ler os critérios do plano da issue" "critérios do plano ilegíveis"
+    if [[ "$(jq -c . "$crit")" != "$(jq -c '{criterios: .}' <<<"$plano_json")" ]]; then
+      jq '{criterios: .}' <<<"$plano_json" >"$crit"
+      echo "Critérios do plano da issue diferem de evals/pr-$pr_num.json: o plano vale." >&2
+    fi
+  fi
 else
   echo "Codex extraindo os critérios do PR $pr_num..." >&2
   titulo "extraindo critérios"

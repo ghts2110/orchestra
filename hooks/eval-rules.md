@@ -5,7 +5,7 @@ Lidas por `hooks/codex-eval.sh` e passadas ao Codex. Edite este arquivo para mud
 ## Critérios
 
 - Os critérios são os comportamentos que a issue vinculada ao PR pede (lista de "Comportamento esperado", "Critérios de aceite" ou equivalente), na ordem em que aparecem.
-- Se a issue tem um comentário de plano (começa com `<!-- orchestra:plano -->`, gerado pelo `/planejar`), os critérios são os da seção "Critérios de aceite" dele; a lista do corpo da issue não entra à parte. O plano vigente é o comentário mais recente cujo corpo começa com o marcador (de qualquer autor; o `/planejar` atualiza o seu em vez de criar outro).
+- Se a issue tem um comentário de plano (começa com `<!-- orchestra:plano -->`, gerado pelo `/planejar`), os critérios são os da seção "Critérios de aceite" dele; a lista do corpo da issue não entra à parte. O plano vigente é o último comentário da issue, na ordem do contexto, cujo corpo começa com o marcador (de qualquer autor; o `/planejar` atualiza o seu em vez de criar outro).
 - Sem issue vinculada, use o que a descrição do PR promete.
 - Só ignore itens marcados explicitamente como fora de escopo (ex.: "fora de escopo", "não faz parte", TODO). Um item que depende de algo ainda a definir vira critério sobre o que o PR entregou para ele.
 - Um critério por item, reescrito como uma frase verificável.
@@ -15,7 +15,7 @@ Lidas por `hooks/codex-eval.sh` e passadas ao Codex. Edite este arquivo para mud
 - Se o checkout já tem `evals/pr-<n>.json`, os critérios dele valem: o Codex não extrai outros.
 - O campo `ultima` (`k`, `criterios`, `ok`, `antes`) guarda o resultado da última eval, casado com cada critério pelo texto. Na próxima, só rodam os critérios que não passaram no pass^k, os novos ou reescritos; os que passaram mantêm o resultado e são marcados como reaproveitados no comentário. Se `k` mudou, ou o arquivo não tem `ultima` (eval antiga), rodam todos.
 - Sem critério falho, nada executa (nem regressão) e o comentário diz isso; o JSON não é regravado.
-- Se a issue tem plano vigente e a seção "Critérios de aceite" dele difere da lista do `evals/pr-<n>.json`, a do plano vale: reescreva os `criterios` do JSON com ela antes de reutilizar. Critério com texto igual mantém o resultado guardado (o casamento é pelo texto); novos ou reescritos rodam.
+- Se a issue tem plano vigente e a seção "Critérios de aceite" dele difere da lista do `evals/pr-<n>.json`, a do plano vale: o `codex-eval.sh` a usa no lugar dela, sem precisar editar o JSON, e regrava o JSON no fim. Critério com texto igual mantém o resultado guardado (o casamento é pelo texto); novos ou reescritos rodam.
 - Se o PR mudou o cenário, edite o JSON: adicione ou reescreva o critério: ele roda e os demais seguem reaproveitados (o Codex não extrai a diferença sozinho). Apague `ultima` para rodar todos.
 
 ## Julgamento
