@@ -123,19 +123,28 @@ if [[ -f "$guard" ]]; then
     | select((.k | type == "number") and (.criterios | type == "array") and (.ok | type == "array" and all(.[]; type == "number")) and (.antes | type == "array"))' "$guard" 2>/dev/null)" \
     || die "evals/pr-$pr_num.json inválida: 'ultima' malformada" "evals/pr-$pr_num.json inválida"
 fi
-# Plano vigente: último comentário da issue vinculada cujo corpo começa com `<!-- orchestra:plano -->`, lido pelo gh
-# (dado estruturado, sem tentar separar comentários no texto do contexto). Plano novo ou alterado desde a eval guardada
-# (`plano_sha`) = o Codex extrai os critérios de novo; `ultima` casa pelo texto, então critério igual mantém o resultado.
-plano_sha=
-plano_txt=
-for n in $(gh pr view "$pr_url" --json closingIssuesReferences -q '.closingIssuesReferences[].url' 2>/dev/null); do
-  plano_txt+="$(gh issue view "$n" --json comments -q '[.comments[] | select(.body | startswith("<!-- orchestra:plano -->"))] | last | .body // empty' 2>/dev/null)"
+# Plano vigente: último comentário de cada issue vinculada cujo corpo começa com `<!-- orchestra:plano -->`, lido pelo gh
+# UMA vez para $base-plano.md (dado estruturado, sem separar comentários no texto do contexto). O `plano_sha` sai desse
+# mesmo arquivo e é dele que o Codex extrai, então sha e critérios nunca divergem. Sha diferente do guardado (plano novo,
+# alterado ou removido) = o Codex extrai de novo; `ultima` casa pelo texto, então critério igual mantém o resultado.
+plano_file="$base-plano.md"
+: >"$plano_file"
+issues_pr="$(gh pr view "$pr_url" --json closingIssuesReferences -q '.closingIssuesReferences[].url')" \
+  || die "falha ao listar as issues vinculadas ao PR para ler o plano" "issues vinculadas não listadas"
+for n in $issues_pr; do
+  plano_n="$(gh issue view "$n" --json comments -q '[.comments[] | select(.body | startswith("<!-- orchestra:plano -->"))] | last | .body // empty')" \
+    || die "falha ao ler o plano da issue $n" "plano da issue não lido"
+  [[ -z "$plano_n" ]] || printf -- '---- PLANO %s ----\n%s\n' "$n" "$plano_n" >>"$plano_file"
 done
-[[ -z "$plano_txt" ]] || plano_sha="$(shasum -a 256 <<<"$plano_txt" | cut -c1-64)"
+plano_sha=
+[[ ! -s "$plano_file" ]] || plano_sha="$(shasum -a 256 <"$plano_file" | cut -c1-64)"
 reextrair=
 if [[ -f "$guard" ]]; then
-  [[ -z "$plano_sha" || "$plano_sha" == "$(jq -r '.plano_sha // ""' "$guard")" ]] && echo "Reaproveitando os critérios de evals/pr-$pr_num.json." >&2 \
-    || { reextrair=1; echo "Plano da issue novo ou alterado desde evals/pr-$pr_num.json: o Codex extrai os critérios de novo." >&2; }
+  if [[ "$plano_sha" == "$(jq -r '.plano_sha // ""' "$guard")" ]]; then
+    echo "Reaproveitando os critérios de evals/pr-$pr_num.json." >&2
+  else
+    reextrair=1; echo "Plano da issue novo, alterado ou removido desde evals/pr-$pr_num.json: o Codex extrai os critérios de novo." >&2
+  fi
 fi
 if [[ -f "$guard" && -z "$reextrair" ]]; then
   :
@@ -143,7 +152,7 @@ else
   echo "Codex extraindo os critérios do PR $pr_num..." >&2
   titulo "extraindo critérios"
   # Em background + wait: com o trap de sinais, um comando em primeiro plano adiaria o SIGTERM até o Codex acabar.
-  codex_json "$here/eval-criteria-schema.json" "$crit" "Leia as regras da eval em $rules e o contexto do PR $pr_url em $ctx (não rode gh nem acesse a rede). Extraia os critérios conforme a seção 'Critérios' das regras. Responda só no formato JSON pedido, com os critérios em pt-br. Não altere arquivos." &
+  codex_json "$here/eval-criteria-schema.json" "$crit" "Leia as regras da eval em $rules e o contexto do PR $pr_url em $ctx (não rode gh nem acesse a rede). Se $plano_file não estiver vazio, ele é o plano vigente da issue: os critérios são os itens da seção 'Critérios de aceite' dele, copiados literalmente, e os comentários de plano que aparecerem no contexto são ignorados. Extraia os critérios conforme a seção 'Critérios' das regras. Responda só no formato JSON pedido, com os critérios em pt-br. Não altere arquivos." &
   pids=($!); wait "${pids[0]}"; st=$?; pids=(); (( st == 0 )) \
     || { tail -n 20 "$crit.log" >&2; die "Codex falhou ao extrair os critérios" "critérios não extraídos"; }
 fi

@@ -18,6 +18,7 @@
     "O README indica `hooks/install-commands.sh` como o jeito de ter o `/planejar` nos outros repositórios.",
     "A seção \"Status\" do README não diz mais que o planejamento não é chamado pelo `/go`."
   ],
+  "plano_sha": "3288fbdff08acefed18c891a05f2a1a1abfbb7ec7159d2c0313eda96767c0692",
   "ultima": {
     "k": 3,
     "criterios": [
