@@ -10,12 +10,13 @@
 # comentários inline por codex-review-run.sh, que ao final grava
 # $TMPDIR/orchestra-codex-review/<dono>_<repo>-pr-<n>-<stamp>.ready com a URL do review.
 #
-# Desligado por padrão. Para ligar (a primeira que estiver definida vence):
-#   1. env ORCHESTRA_CODEX_REVIEW=1|0 (também aceita true/false/on/off);
-#   2. git config do repositório:  git config orchestra.codexReview true
-#   3. git config global:          git config --global orchestra.codexReview true
-# Desligado ou sem configuração: não faz nada. Para usar em outro repositório,
-# registre este hook no ~/.claude/settings.json (ver README).
+# Ligado por padrão, em qualquer repositório onde o hook estiver registrado. Para
+# desligar (a primeira que estiver definida vence):
+#   1. env ORCHESTRA_CODEX_REVIEW=0|1 (também aceita false/true/off/on);
+#   2. git config do repositório:  git config orchestra.codexReview false
+#   3. git config global:          git config --global orchestra.codexReview false
+# Sem configuração: liga. Para valer em outros repositórios, registre este hook
+# no ~/.claude/settings.json (ver README). O modelo do Codex vem de codex-model.sh.
 
 set -uo pipefail
 
@@ -38,7 +39,7 @@ else
 fi
 [[ -n "$pr_url" ]] || exit 0
 
-# Gate: o review automático só roda onde foi habilitado (o uso manual passa direto).
+# Gate: o review automático roda, salvo onde foi desligado (o uso manual passa direto).
 if [[ -z "${manual:-}" ]]; then
   enabled="${ORCHESTRA_CODEX_REVIEW:-}"
   case "$(tr '[:upper:]' '[:lower:]' <<<"$enabled")" in
@@ -50,10 +51,10 @@ if [[ -z "${manual:-}" ]]; then
       slug="${pr_url#https://github.com/}"; slug="${slug%/pull/*}"
       scope=--global
       while read -r _ url _; do
-        url="${url%.git}"; url="${url#*github.com[:/]}"
+        url="${url%/}"; url="${url%.git}"; url="${url#*github.com[:/]}"
         [[ "$(tr '[:upper:]' '[:lower:]' <<<"$url")" == "$(tr '[:upper:]' '[:lower:]' <<<"$slug")" ]] && { scope=--includes; break; }
       done < <(git -C "${cwd:-$PWD}" remote -v 2>/dev/null | grep -i 'github\.com')
-      [[ "$(git -C "${cwd:-$PWD}" config $scope --type=bool --get orchestra.codexReview 2>/dev/null)" == true ]] || exit 0 ;;
+      if [[ "$(git -C "${cwd:-$PWD}" config $scope --type=bool --get orchestra.codexReview 2>/dev/null)" == false ]]; then exit 0; fi ;;
   esac
 fi
 
@@ -82,7 +83,9 @@ rm -f "$ctx.err"
 run="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-review-run.sh"
 
 if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; then
-  printf -v cmd '%q ' "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha"
+  # A janela do tmux herda o ambiente do servidor, não o do Claude: o modelo vai explícito.
+  source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-model.sh"
+  printf -v cmd '%q ' env "ORCHESTRA_CODEX_MODEL=$codex_model" "ORCHESTRA_CODEX_EFFORT=$codex_effort" "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha"
   # O tmux usa o shell padrão do usuário (zsh não tem `read -n1`): força bash.
   # O runner espera o hook marcar o pane (@hive_ok, até ~15s, mais que os ~5s do lock do hook) antes de começar: título inicial e @status ficam consistentes.
   printf -v inner 'for _ in $(seq 150); do [[ -n "$(tmux show -pqv @hive_ok 2>/dev/null)" ]] && break; sleep 0.1; done; %s; echo; read -rn1 -p "fim — tecle algo"' "$cmd"

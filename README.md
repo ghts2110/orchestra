@@ -12,39 +12,35 @@ Você pede uma coisa e o fluxo roda sozinho:
 
 ## Review automático do Codex
 
-Ao abrir um PR com `gh pr create`, o hook `hooks/codex-review-on-pr.sh` aciona o Codex para revisar. Vem **desligado**: só vale onde você ligar.
+Ao abrir um PR com `gh pr create`, o hook `hooks/codex-review-on-pr.sh` aciona o Codex para revisar. Vem **ligado**: vale em todo repositório onde o hook estiver registrado (ver "Usar em outros repositórios"), e você desliga onde não quiser.
+
+### Modelo do Codex
+
+O review e a eval usam modelo e esforço de raciocínio fixos, definidos em `hooks/codex-model.sh` (padrão `gpt-6.2-sol` em `medium`: perto do `gpt-6.3-astra` por um quinto do preço por token), para custo e qualidade não variarem com o padrão do CLI. Para trocar, edite os padrões do arquivo ou defina `ORCHESTRA_CODEX_MODEL` e `ORCHESTRA_CODEX_EFFORT` no ambiente.
 
 ### Comandos
 
-**Ligar só neste repositório** (rode dentro dele):
+**Desligar só neste repositório** (rode dentro dele):
 
 ```bash
-git config orchestra.codexReview true
+git config orchestra.codexReview false
 ```
 
-**Ligar em todos os repositórios:**
+**Desligar em todos os repositórios:**
 
 ```bash
-git config --global orchestra.codexReview true
+git config --global orchestra.codexReview false
 ```
 
-**Ligar mesmo sem estar habilitado** (por cima de qualquer config), ou disparar a mão num PR já aberto:
+**Forçar por cima de qualquer config** (no ambiente do Claude Code, ex.: `env` do settings.json): `ORCHESTRA_CODEX_REVIEW=0` ou `=1`. Para disparar a mão num PR já aberto:
 
 ```bash
-ORCHESTRA_CODEX_REVIEW=1                                   # no ambiente do Claude Code (ex.: `env` do settings.json)
 hooks/codex-review-on-pr.sh https://github.com/<dono>/<repo>/pull/<n>   # manual, ignora a flag
 ```
 
-**Desligar:**
+`git config --unset orchestra.codexReview` remove a config local e volta a herdar a global (ou o padrão, ligado).
 
-```bash
-git config orchestra.codexReview false   # neste repositório (vence o global)
-ORCHESTRA_CODEX_REVIEW=0                 # por cima de tudo
-```
-
-`git config --unset orchestra.codexReview` só remove a config local e volta a herdar a global (que, se for `true`, mantém ligado).
-
-Precedência: `ORCHESTRA_CODEX_REVIEW` > config local do repositório > config global > desligado. A config local só vale se o diretório da sessão for o repositório do PR; senão, só a global.
+Precedência: `ORCHESTRA_CODEX_REVIEW` > config local do repositório > config global > ligado. A config local só vale se o diretório da sessão for o repositório do PR; senão, só a global.
 
 ### Usar em outros repositórios
 
@@ -54,7 +50,7 @@ Sem copiar o hook: mantenha **um** clone do orchestra na `main` e registre o hoo
 {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/caminho/para/orchestra/hooks/codex-review-on-pr.sh"}]}]}}
 ```
 
-Depois é só ligar a flag em cada repositório (ou a global). Para ter o `/avaliar-review` nos outros projetos, rode `hooks/install-commands.sh` no clone: ele cria em `~/.claude/commands/` um symlink para cada comando de `.claude/commands/` (o repositório é a única fonte de verdade; um arquivo comum com o mesmo nome vira `.bak`). Atualizar o clone (`git pull`) atualiza o comando em todos os repositórios; só rode o script de novo ao adicionar um comando. Comandos globais que não estão em `.claude/commands/` do repositório não são tocados: a fonte única vale só para os que estão lá.
+Pronto: todo PR aberto com `gh pr create` em qualquer repositório passa pelo review (desligue onde não quiser, como acima). Para ter o `/avaliar-review` nos outros projetos, rode `hooks/install-commands.sh` no clone: ele cria em `~/.claude/commands/` um symlink para cada comando de `.claude/commands/` (o repositório é a única fonte de verdade; um arquivo comum com o mesmo nome vira `.bak`). Atualizar o clone (`git pull`) atualiza o comando em todos os repositórios; só rode o script de novo ao adicionar um comando. Comandos globais que não estão em `.claude/commands/` do repositório não são tocados: a fonte única vale só para os que estão lá.
 
 No próprio orchestra o hook já está registrado em `.claude/settings.json`; não registre também no global, senão ele roda duas vezes. Sem `codex` ou `jq` no PATH, o PR abre normalmente.
 
@@ -68,9 +64,9 @@ A eval pass^k também aparece no hive (dentro do tmux): ganha uma janela própri
 
 ```mermaid
 flowchart TD
-    A[Claude abre o PR<br/>gh pr create] --> B{Review ligado?<br/>env > config local > global}
-    B -- não / sem config --> Z[PR segue normal,<br/>Codex não é acionado]
-    B -- sim --> C{codex e jq<br/>no PATH?}
+    A[Claude abre o PR<br/>gh pr create] --> B{Review desligado?<br/>env > config local > global}
+    B -- sim --> Z[PR segue normal,<br/>Codex não é acionado]
+    B -- não --> C{codex e jq<br/>no PATH?}
     C -- não --> Z
     C -- sim --> D[Hook coleta descrição,<br/>issue, diff e comentários]
     D --> E[Codex revisa<br/>somente leitura, sem rede]
