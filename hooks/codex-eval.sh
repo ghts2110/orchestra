@@ -14,7 +14,7 @@
 # 4. Regressão (issue #22): as evals guardadas em evals/ (um JSON por eval) que o Codex
 #    julga relacionadas ao que o PR mexe entram nas mesmas execuções; o comentário traz
 #    uma seção própria dizendo se alguma quebrou. Eval que já falhava antes não conta.
-#    Se a eval do PR passa, os critérios dela são gravados em evals/pr-<n>.json (commitar).
+#    Os critérios dela (e o resultado da última eval) são gravados em evals/pr-<n>.json (commitar); na próxima eval do PR, esse arquivo é reaproveitado e só os critérios que falharam rodam de novo.
 # O resultado é registrado como comentário no PR e a URL dele vai pro stdout. Reavaliar o mesmo PR
 # edita o comentário de eval anterior (o mais recente, se houver vários) em vez de criar outro.
 #
@@ -113,12 +113,14 @@ codex_json() { # <schema> <saída> <prompt> [cwd]
 # (uma vez, para todas as execuções julgarem a mesma lista).
 crit="$base-criterios.json"
 guard="$root/evals/pr-$pr_num.json"
-ultima='{"k": 0, "ok": [], "antes": []}'
+ultima='{"k": 0, "criterios": [], "ok": [], "antes": []}'
 if [[ -f "$guard" ]]; then
   jq -e '(.criterios | type == "array" and length > 0 and all(.[]; type == "string"))' "$guard" >/dev/null 2>&1 \
     || die "evals/pr-$pr_num.json inválida: precisa de 'criterios' (lista de textos, não vazia)" "evals/pr-$pr_num.json inválida"
   jq '{criterios}' "$guard" >"$crit"
-  ultima="$(jq -c '(.ultima // {k: 0, ok: [], antes: []}) | {k: (.k // 0), ok: (.ok // []), antes: (.antes // [])}' "$guard" 2>/dev/null)" \
+  # `ultima` casa com os critérios pelo texto (não pela posição): critério editado, inserido ou reordenado roda de novo.
+  ultima="$(jq -ce '(.ultima // {}) as $u | {k: ($u.k // 0), criterios: ($u.criterios // []), ok: ($u.ok // []), antes: ($u.antes // [])}
+    | select((.k | type == "number") and (.criterios | type == "array") and (.ok | type == "array" and all(.[]; type == "number")) and (.antes | type == "array"))' "$guard" 2>/dev/null)" \
     || die "evals/pr-$pr_num.json inválida: 'ultima' malformada" "evals/pr-$pr_num.json inválida"
   echo "Reaproveitando os critérios de evals/pr-$pr_num.json." >&2
 else
@@ -132,11 +134,11 @@ fi
 ntot="$(jq '.criterios | length' "$crit")"
 (( ntot > 0 )) || die "nenhum critério encontrado na issue/PR; eval não registrada" "nenhum critério na issue/PR"
 # Pendentes: sem resultado da última vez (ou com k diferente) ou que não passaram no pass^k. Os que já passaram não rodam de novo.
-pend_idx="$(jq -c --argjson u "$ultima" --argjson k "$k" '[range(0; .criterios | length) as $j | select($u.k != $k or ($u.ok[$j] // -1) < $k) | $j]' "$crit")"
+pend_idx="$(jq -c --argjson u "$ultima" --argjson k "$k" '.criterios as $cs | [range(0; $cs | length) as $j | ($u.criterios | index($cs[$j])) as $i | select($u.k != $k or $i == null or ($u.ok[$i] // -1) < $k) | $j]' "$crit")"
 jq --argjson p "$pend_idx" '{criterios: [.criterios[$p[]]]}' "$crit" >"$base-pendentes.json"
 n="$(jq '.criterios | length' "$base-pendentes.json")"
 reaproveitados=$((ntot - n))
-nada=; (( n > 0 )) || nada=1  # eval guardada sem critério falho: nada a executar
+nada=; (( n > 0 )) || { nada=1; titulo "nada a executar (eval guardada sem critério falho)"; }  # eval guardada sem critério falho: nada a executar
 
 # 1b. Evals guardadas relacionadas ao que o PR mexe (regressão). Sem evals guardadas, a seção diz que não havia.
 git diff --name-only "$mb" "$sha" -- . ":!evals" >"$base-arquivos.txt" 2>/dev/null || die "falha ao listar os arquivos do PR" "arquivos do PR não listados"
@@ -229,7 +231,7 @@ fi
 res="$(jq --argjson u "$ultima" --argjson p "$pend_idx" --argjson k "$k" --slurpfile c "$crit" '
   . as $r | [range(0; $c[0].criterios | length) as $j | ($p | index($j)) as $i
     | if $i != null then ($r.criterios[$i] + {num: ($j + 1)})
-      else {num: ($j + 1), criterio: $c[0].criterios[$j], antes: ($u.antes[$j] // 0), ok: $k, inval: 0, fval: 0, falhas: [], reaproveitado: true} end] as $cs
+      else {num: ($j + 1), criterio: $c[0].criterios[$j], antes: ($u.antes[($u.criterios | index($c[0].criterios[$j]))] // 0), ok: $k, inval: 0, fval: 0, falhas: [], reaproveitado: true} end] as $cs
   | $r + {criterios: $cs, passou: ($cs | all(.[]; .ok == $k))}' <<<"$res")" \
   || die "falha ao juntar os critérios reaproveitados; eval não registrada" "resultados não agregados"
 
@@ -270,6 +272,9 @@ if [[ -n "$nada" ]]; then
   reg_body=$'\n### Regressão\n\nNão executada: a eval guardada `evals/pr-'"$pr_num"$'.json` não tem critério falho, então nada rodou de novo.'
 fi
 body+=$'\n'"$reg_body"
+if [[ -n "$nada" ]]; then
+  body="🧪 **Eval pass^k do Codex** — nada executado: a eval guardada \`evals/pr-$pr_num.json\` não tem critério falho (resultado da última eval, não deste commit \`${sha:0:7}\`)."$'\n\n'"${body#*$'\n'}"
+fi
 if (( reaproveitados > 0 )); then
   body+=$'\n\n'"♻️ $reaproveitados de $ntot critério(s) reaproveitado(s) de \`evals/pr-$pr_num.json\`: já tinham passado na última eval e não rodaram de novo (colunas Antes/Execuções ok vêm dela)."
 fi
@@ -303,7 +308,7 @@ if [[ -z "$nada" ]]; then  # sem nada executado, a eval guardada já está certa
   jq -n --arg id "pr-$pr_num" --arg titulo "$(gh pr view "$pr_url" --json title -q .title 2>/dev/null)" \
     --rawfile arq "$base-arquivos.txt" --slurpfile c "$crit" --argjson res "$res" \
     '{id: $id, titulo: $titulo, arquivos: ($arq | split("\n") | map(select(length > 0))), criterios: $c[0].criterios,
-      ultima: {k: $res.k, ok: [$res.criterios[].ok], antes: [$res.criterios[].antes]}}' >"$base-guardar.json" \
+      ultima: {k: $res.k, criterios: $c[0].criterios, ok: [$res.criterios[].ok], antes: [$res.criterios[].antes]}}' >"$base-guardar.json" \
     && mv "$base-guardar.json" "$root/evals/pr-$pr_num.json" \
     || die "não consegui gravar evals/pr-$pr_num.json; eval registrada, mas os critérios não foram guardados" "evals/pr-$pr_num.json não gravado"
   echo "evals/pr-$pr_num.json guardada: faça commit e push dela." >&2
