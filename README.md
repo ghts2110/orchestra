@@ -10,6 +10,8 @@ Você pede uma coisa e o fluxo roda sozinho:
 4. **Consenso:** os agentes discutem as sugestões, com um número limitado de rodadas, até concordarem.
 5. **Entrega:** você recebe o resultado final.
 
+Qual modelo faz o quê, quando subir de modelo após falha e o teto de 2 tentativas por tarefa estão em [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md).
+
 ## Review automático do Codex
 
 Ao abrir um PR com `gh pr create`, o hook `hooks/codex-review-on-pr.sh` aciona o Codex para revisar. Vem **ligado**: vale em todo repositório onde o hook estiver registrado (ver "Usar em outros repositórios"), e você desliga onde não quiser.
