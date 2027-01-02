@@ -1,0 +1,58 @@
+{
+  "id": "pr-49",
+  "titulo": "Planejamento - comando /planejar com plano em Opus na issue",
+  "arquivos": [
+    ".claude/commands/planejar.md",
+    "README.md",
+    "hooks/codex-eval.sh",
+    "hooks/eval-rules.md"
+  ],
+  "criterios": [
+    "Existe um comando `/planejar <issue>` no repositório que roda o planejamento num agente Opus, sem editar código nem criar branch.",
+    "O plano quebra a issue em tarefas em ordem de execução, cada uma com arquivo, mudança e estimativa de arquivos e linhas.",
+    "Cada tarefa do plano recebe um modelo (Haiku, Sonnet ou Opus) pelos critérios de `docs/roteamento-de-modelo.md`, com o critério aplicado explicado.",
+    "O plano traz critérios de aceite verificáveis e é gravado como comentário na issue com o marcador `<!-- orchestra:plano -->`. Replanejar atualiza o mesmo comentário em vez de criar outro.",
+    "A eval pass^k do PR usa os critérios de aceite do plano vigente quando a issue tem um.",
+    "O README documenta que o `/go` executa o `/planejar` antes de implementar quando ele está instalado, e segue sem planejamento quando não está.",
+    "O README documenta que a implementação depois do plano segue o modelo de cada tarefa da tabela, com o teto de tentativas do roteamento.",
+    "O README indica `hooks/install-commands.sh` como o jeito de ter o `/planejar` nos outros repositórios.",
+    "A seção \"Status\" do README não diz mais que o planejamento não é chamado pelo `/go`."
+  ],
+  "plano_sha": "3288fbdff08acefed18c891a05f2a1a1abfbb7ec7159d2c0313eda96767c0692",
+  "ultima": {
+    "k": 3,
+    "criterios": [
+      "Existe um comando `/planejar <issue>` no repositório que roda o planejamento num agente Opus, sem editar código nem criar branch.",
+      "O plano quebra a issue em tarefas em ordem de execução, cada uma com arquivo, mudança e estimativa de arquivos e linhas.",
+      "Cada tarefa do plano recebe um modelo (Haiku, Sonnet ou Opus) pelos critérios de `docs/roteamento-de-modelo.md`, com o critério aplicado explicado.",
+      "O plano traz critérios de aceite verificáveis e é gravado como comentário na issue com o marcador `<!-- orchestra:plano -->`. Replanejar atualiza o mesmo comentário em vez de criar outro.",
+      "A eval pass^k do PR usa os critérios de aceite do plano vigente quando a issue tem um.",
+      "O README documenta que o `/go` executa o `/planejar` antes de implementar quando ele está instalado, e segue sem planejamento quando não está.",
+      "O README documenta que a implementação depois do plano segue o modelo de cada tarefa da tabela, com o teto de tentativas do roteamento.",
+      "O README indica `hooks/install-commands.sh` como o jeito de ter o `/planejar` nos outros repositórios.",
+      "A seção \"Status\" do README não diz mais que o planejamento não é chamado pelo `/go`."
+    ],
+    "ok": [
+      3,
+      3,
+      3,
+      3,
+      0,
+      3,
+      3,
+      3,
+      3
+    ],
+    "antes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  }
+}

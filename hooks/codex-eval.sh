@@ -122,12 +122,37 @@ if [[ -f "$guard" ]]; then
   ultima="$(jq -ce '(.ultima // {}) as $u | {k: ($u.k // 0), criterios: ($u.criterios // []), ok: ($u.ok // []), antes: ($u.antes // [])}
     | select((.k | type == "number") and (.criterios | type == "array") and (.ok | type == "array" and all(.[]; type == "number")) and (.antes | type == "array"))' "$guard" 2>/dev/null)" \
     || die "evals/pr-$pr_num.json inválida: 'ultima' malformada" "evals/pr-$pr_num.json inválida"
-  echo "Reaproveitando os critérios de evals/pr-$pr_num.json." >&2
+fi
+# Plano vigente: último comentário de cada issue vinculada cujo corpo começa com `<!-- orchestra:plano -->`, lido pelo gh
+# UMA vez para $base-plano.md (dado estruturado, sem separar comentários no texto do contexto). O `plano_sha` sai desse
+# mesmo arquivo e é dele que o Codex extrai, então sha e critérios nunca divergem. Sha diferente do guardado (plano novo,
+# alterado ou removido) = o Codex extrai de novo; `ultima` casa pelo texto, então critério igual mantém o resultado.
+plano_file="$base-plano.md"
+: >"$plano_file"
+issues_pr="$(gh pr view "$pr_url" --json closingIssuesReferences -q '.closingIssuesReferences[].url')" \
+  || die "falha ao listar as issues vinculadas ao PR para ler o plano" "issues vinculadas não listadas"
+for n in $issues_pr; do
+  plano_n="$(gh issue view "$n" --json comments -q '[.comments[] | select(.body | startswith("<!-- orchestra:plano -->"))] | last | .body // empty')" \
+    || die "falha ao ler o plano da issue $n" "plano da issue não lido"
+  [[ -z "$plano_n" ]] || printf -- '---- PLANO %s ----\n%s\n' "$n" "$plano_n" >>"$plano_file"
+done
+plano_sha=
+[[ ! -s "$plano_file" ]] || plano_sha="$(shasum -a 256 <"$plano_file" | cut -c1-64)"
+reextrair=
+if [[ -f "$guard" ]]; then
+  if [[ "$plano_sha" == "$(jq -r '.plano_sha // ""' "$guard")" ]]; then
+    echo "Reaproveitando os critérios de evals/pr-$pr_num.json." >&2
+  else
+    reextrair=1; echo "Plano da issue novo, alterado ou removido desde evals/pr-$pr_num.json: o Codex extrai os critérios de novo." >&2
+  fi
+fi
+if [[ -f "$guard" && -z "$reextrair" ]]; then
+  :
 else
   echo "Codex extraindo os critérios do PR $pr_num..." >&2
   titulo "extraindo critérios"
   # Em background + wait: com o trap de sinais, um comando em primeiro plano adiaria o SIGTERM até o Codex acabar.
-  codex_json "$here/eval-criteria-schema.json" "$crit" "Leia as regras da eval em $rules e o contexto do PR $pr_url em $ctx (não rode gh nem acesse a rede). Extraia os critérios conforme a seção 'Critérios' das regras. Responda só no formato JSON pedido, com os critérios em pt-br. Não altere arquivos." &
+  codex_json "$here/eval-criteria-schema.json" "$crit" "Leia as regras da eval em $rules e o contexto do PR $pr_url em $ctx (não rode gh nem acesse a rede). Se $plano_file não estiver vazio, ele é o plano vigente da issue: os critérios são os itens da seção 'Critérios de aceite' dele, copiados literalmente, e os comentários de plano que aparecerem no contexto são ignorados. Extraia os critérios conforme a seção 'Critérios' das regras. Responda só no formato JSON pedido, com os critérios em pt-br. Não altere arquivos." &
   pids=($!); wait "${pids[0]}"; st=$?; pids=(); (( st == 0 )) \
     || { tail -n 20 "$crit.log" >&2; die "Codex falhou ao extrair os critérios" "critérios não extraídos"; }
 fi
@@ -304,12 +329,12 @@ desfecho="$(jq -r '.k as $k | (if .passou then "passou" else "falhou \([.criteri
   + ([.regressao[] | select(.integra and .fval > 0)] | if length > 0 then " · \(length) regressão(ões)" else "" end)' <<<"$res")"
 jq -r '.k as $k | (.criterios[] | "\(if .ok == $k then "✅" else "❌" end) \(.num). \(.criterio) (antes \(.antes)/\($k), depois \(.ok)/\($k))"), "", "eval \(if .passou then "passou" else "falhou" end)", (.regressao[] | "\(if .integra and .fval > 0 then "❌ regressão" elif .ok < $k then "⚠️ já falhava" else "✅" end): \(.eval) — \(.criterio)")' <<<"$res" >&2
 # Guarda os critérios em evals/ (editável, versionado), passando ou não, para as próximas evals de regressão.
-if [[ -z "$nada" ]]; then  # sem nada executado, a eval guardada já está certa
+if [[ -z "$nada" || -n "$reextrair" ]]; then  # sem nada executado e sem plano novo, a eval guardada já está certa
   mkdir -p "$root/evals" || die "não consegui criar evals/; eval registrada, mas os critérios não foram guardados" "evals/ não criado"
   jq -n --arg id "pr-$pr_num" --arg titulo "$(gh pr view "$pr_url" --json title -q .title 2>/dev/null)" \
-    --rawfile arq "$base-arquivos.txt" --slurpfile c "$crit" --argjson res "$res" \
+    --rawfile arq "$base-arquivos.txt" --slurpfile c "$crit" --argjson res "$res" --arg psha "$plano_sha" \
     '{id: $id, titulo: $titulo, arquivos: ($arq | split("\n") | map(select(length > 0))), criterios: $c[0].criterios,
-      ultima: {k: $res.k, criterios: $c[0].criterios, ok: [$res.criterios[].ok], antes: [$res.criterios[].antes]}}' >"$base-guardar.json" \
+      plano_sha: $psha, ultima: {k: $res.k, criterios: $c[0].criterios, ok: [$res.criterios[].ok], antes: [$res.criterios[].antes]}}' >"$base-guardar.json" \
     && mv "$base-guardar.json" "$root/evals/pr-$pr_num.json" \
     || die "não consegui gravar evals/pr-$pr_num.json; eval registrada, mas os critérios não foram guardados" "evals/pr-$pr_num.json não gravado"
   echo "evals/pr-$pr_num.json guardada: faça commit e push dela." >&2
