@@ -6,13 +6,13 @@ O padrão é o **menor modelo que dá conta**. Opus não é o padrão global: é
 
 ## Único escritor
 
-Só um agente escreve código por vez (regra executada por `.claude/commands/implementar.md`). As tarefas do plano são implementadas uma de cada vez, em ordem, cada uma por um subagente **Sonnet** que devolve só um resumo (o que mudou, em quais arquivos, resultado dos testes), sem colar o código de volta. Assim o contexto do Opus não cresce a cada rodada, e não há escrita em paralelo, que gera decisões conflitantes. O Opus só edita código depois que o Sonnet falhou 2 vezes na mesma tarefa (ver "Escalonamento após falha").
+Só um agente escreve código por vez (regra executada por `.claude/commands/implementar.md`). As tarefas do plano são implementadas uma de cada vez, em ordem, cada uma por um subagente **Sonnet** que devolve só um resumo (o que mudou, em quais arquivos, resultado dos testes), sem colar o código de volta. Assim o contexto do Opus não cresce a cada rodada, e não há escrita em paralelo, que gera decisões conflitantes. O Opus nunca edita o código de uma tarefa com plano: depois da 1ª falha do Sonnet ele só orienta (diagnóstico e o que mudar), e se o Sonnet falhar de novo o fluxo para e espera o usuário (ver "Escalonamento após falha").
 
 ## Papéis
 
 | Modelo | Faz | Não faz |
 |---|---|---|
-| **Opus** | Planeja, quebra o pedido em tarefas, decide entre alternativas, arbitra discordância entre agentes, revisa o resultado final. Edita código só depois de 2 falhas do Sonnet na mesma tarefa. | Implementar tarefa que já tem plano, antes de o Sonnet falhar 2 vezes. |
+| **Opus** | Planeja, quebra o pedido em tarefas, decide entre alternativas, arbitra discordância entre agentes, revisa o resultado final. Depois da 1ª falha do Sonnet, diagnostica e orienta a próxima tentativa, sem editar código. | Editar o código de tarefa com plano. |
 | **Sonnet** | Único escritor: implementa cada tarefa com plano pronto, uma por vez: escreve código, ajusta testes, aplica apontamento de review procedente. Devolve só um resumo. | Decidir escopo ou arquitetura. Escrever em paralelo com outro agente. |
 | **Haiku** | Só leitura, sem decisão: coletar informação (listar, contar, extrair). | Escrever código ou qualquer coisa em que o resultado depende de julgamento. |
 
@@ -35,14 +35,14 @@ Falha é: teste que não passa, critério de eval que falha, ou apontamento de r
 | Tentativa | Quem | Observação |
 |---|---|---|
 | 1ª | Sonnet | Implementa a tarefa. |
-| 2ª | Sonnet | Leva o que a 1ª produziu e o motivo da falha (saída do teste, critério que falhou); não recomeça do zero às cegas. |
-| Depois da 2ª falha | Opus | Assume a tarefa: diagnostica e corrige (ou replaneja, se o plano era o problema). É a única exceção à regra de que o Opus não implementa. |
+| 2ª | Sonnet | Leva o que a 1ª produziu, o motivo da falha (saída do teste, critério que falhou) e a orientação do Opus; não recomeça do zero às cegas. |
+| Entre a 1ª e a 2ª | Opus | Lê o erro e os arquivos da tarefa e devolve um diagnóstico curto e o que mudar (ou replaneja, se o plano era o problema). Não edita código. |
 
-Se o Opus também não resolver, a tarefa para e é devolvida ao usuário com o que foi tentado, quem tentou e o motivo de cada falha.
+Se a 2ª tentativa também falhar, o fluxo para e espera o usuário, com o que foi tentado, a orientação do Opus e o motivo de cada falha. O Opus não assume a tarefa.
 
 ## Teto de tentativas
 
-No máximo **2 tentativas do Sonnet por tarefa**, mais a intervenção do Opus depois da 2ª falha. Não há terceira tentativa do Sonnet. Tarefa que começou em Opus por exigir decisão (critério 1) tem uma só tentativa: se falhar, para e volta ao usuário. Correção de review que aponta falha de uma tarefa já implementada retoma a contagem dessa tarefa, em vez de abrir um ciclo novo de 2 tentativas.
+No máximo **2 tentativas do Sonnet por tarefa**, com uma orientação do Opus entre elas. Não há terceira tentativa. Tarefa que começou em Opus por exigir decisão (critério 1) tem uma só tentativa: se falhar, para e volta ao usuário. Correção de review é uma tarefa nova, com suas próprias 2 tentativas.
 
 ## Relação com o modelo do Codex
 

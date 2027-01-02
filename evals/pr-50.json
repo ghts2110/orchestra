@@ -10,7 +10,7 @@
   ],
   "criterios": [
     "Cada tarefa de implementação do plano é executada por um subagente Sonnet, uma por vez e sem escrita em paralelo, e o subagente devolve apenas um resumo.",
-    "O Opus só edita código de uma tarefa após duas tentativas malsucedidas do Sonnet nessa mesma tarefa."
+    "Quando o Sonnet falha numa tarefa, o Opus só orienta a próxima tentativa, sem editar código, e o Sonnet tenta de novo; se falhar de novo, o fluxo para e espera o usuário."
   ],
   "plano_sha": "",
   "ultima": {

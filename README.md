@@ -5,7 +5,7 @@ Uma ferramenta para fazer várias IAs trabalharem juntas numa mesma tarefa.
 Você pede uma coisa e o fluxo roda sozinho:
 
 1. **Planejamento:** um modelo mais forte (Opus) quebra o pedido em tarefas.
-2. **Execução:** um único escritor, o Sonnet, implementa as tarefas uma por vez e devolve só um resumo; o Opus só edita código se o Sonnet falhar 2 vezes na mesma tarefa.
+2. **Execução:** um único escritor, o Sonnet, implementa as tarefas uma por vez e devolve só um resumo; o Opus não edita código: se o Sonnet falhar, o Opus orienta a 2ª tentativa, e se falhar de novo o fluxo espera você.
 3. **Revisão:** outra IA (Codex) revisa tudo o que foi implementado e sugere mudanças.
 4. **Consenso:** os agentes discutem as sugestões, com um número limitado de rodadas, até concordarem.
 5. **Entrega:** você recebe o resultado final.
@@ -16,7 +16,7 @@ Qual modelo faz o quê, a regra do único escritor e o teto de 2 tentativas do S
 
 `/planejar <issue>` roda um agente Opus que lê a issue e o código, quebra o trabalho em tarefas, estima arquivos e linhas de cada uma, escolhe o modelo (Sonnet para implementar, Opus onde há decisão) pelos critérios de [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md) e escreve os critérios de aceite. O plano é gravado como comentário na própria issue (marcador `<!-- orchestra:plano -->`; replanejar atualiza o comentário em vez de criar outro). Os critérios de aceite são a base da eval pass^k do PR. O comando é instalado nos outros repositórios por `hooks/install-commands.sh`, como o `/avaliar-review`.
 
-`/implementar <issue>` (`.claude/commands/implementar.md`, instalado por `hooks/install-commands.sh`) é o ponto de entrada da execução e basta por si só: com o plano gravado na issue, dispara um subagente Sonnet por tarefa, uma por vez, e o Opus só edita depois de 2 falhas do Sonnet na mesma tarefa (`docs/roteamento-de-modelo.md`). Tarefa marcada Opus (decisão) o Opus só decide; a implementação vira tarefa Sonnet. Correção de review também passa por ele (`/avaliar-review` nunca edita direto quando a issue tem plano). O `/go` global (`~/.claude/commands/go.md`, fora do repo) é só um atalho opcional que chama `/planejar` e `/implementar` quando instalados; a garantia do único escritor vale pelo `/implementar`.
+`/implementar <issue>` (`.claude/commands/implementar.md`, instalado por `hooks/install-commands.sh`) é o ponto de entrada da execução e basta por si só: com o plano gravado na issue, dispara um subagente Sonnet por tarefa, uma por vez, e o Opus nunca edita código: após a 1ª falha só orienta a 2ª tentativa do Sonnet, e na 2ª falha o fluxo espera o usuário (`docs/roteamento-de-modelo.md`). Tarefa marcada Opus (decisão) o Opus só decide; a implementação vira tarefa Sonnet. Correção de review também passa por ele (`/avaliar-review` nunca edita direto quando a issue tem plano). O `/go` global (`~/.claude/commands/go.md`, fora do repo) é só um atalho opcional que chama `/planejar` e `/implementar` quando instalados; a garantia do único escritor vale pelo `/implementar`.
 
 ## Review automático do Codex
 
