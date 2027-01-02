@@ -9,6 +9,13 @@ Lidas por `hooks/codex-eval.sh` e passadas ao Codex. Edite este arquivo para mud
 - Só ignore itens marcados explicitamente como fora de escopo (ex.: "fora de escopo", "não faz parte", TODO). Um item que depende de algo ainda a definir vira critério sobre o que o PR entregou para ele.
 - Um critério por item, reescrito como uma frase verificável.
 
+## Reaproveitar a eval guardada
+
+- Se o checkout já tem `evals/pr-<n>.json`, os critérios dele valem: o Codex não extrai outros.
+- O campo `ultima` (`k`, `criterios`, `ok`, `antes`) guarda o resultado da última eval, casado com cada critério pelo texto. Na próxima, só rodam os critérios que não passaram no pass^k, os novos ou reescritos; os que passaram mantêm o resultado e são marcados como reaproveitados no comentário. Se `k` mudou, ou o arquivo não tem `ultima` (eval antiga), rodam todos.
+- Sem critério falho, nada executa (nem regressão) e o comentário diz isso; o JSON não é regravado.
+- Se o PR mudou o cenário, edite o JSON: adicione ou reescreva o critério: ele roda e os demais seguem reaproveitados (o Codex não extrai a diferença sozinho). Apague `ultima` para rodar todos.
+
 ## Julgamento
 
 - Cada execução julga, de forma independente, se o código do PR (diff + código ao redor no repositório) atende cada critério.

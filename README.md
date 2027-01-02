@@ -18,6 +18,8 @@ Ao abrir um PR com `gh pr create`, o hook `hooks/codex-review-on-pr.sh` aciona o
 
 O review e a eval usam modelo e esforço de raciocínio fixos, definidos em `hooks/codex-model.sh` (padrão `gpt-6.2-sol` em `medium`: perto do `gpt-6.3-astra` por um quinto do preço por token), para custo e qualidade não variarem com o padrão do CLI. Para trocar, edite os padrões do arquivo ou defina `ORCHESTRA_CODEX_MODEL` e `ORCHESTRA_CODEX_EFFORT` no ambiente.
 
+A eval reaproveita o `evals/pr-<n>.json` já guardado: não cria critérios novos e, ao reavaliar, só reexecuta os que falharam (ver "Reaproveitar a eval guardada" em `hooks/eval-rules.md`).
+
 ### Comandos
 
 **Desligar só neste repositório** (rode dentro dele):
