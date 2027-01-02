@@ -30,7 +30,7 @@ Na dúvida entre decidir e implementar, escolha Opus.
 
 ## Escalonamento após falha
 
-Falha é: teste que não passa, critério de eval que falha, ou apontamento de review procedente devolvido. "Resultado que foge do que a tarefa pedia" também conta, mas só quem julga é o Opus (ao revisar) ou um teste/eval; o próprio modelo que implementou não se declara falho nem correto.
+Falha é o que aparece na conferência da própria tarefa, durante a execução: teste que não passa, critério de aceite que não é atendido ou resultado que foge do que a tarefa pedia. Só quem julga é o Opus (ao conferir) ou um teste; o próprio modelo que implementou não se declara falho nem correto. Uma tarefa conferida termina ali: apontamento de review, critério de eval reprovado ou pedido do usuário **depois disso** não são falha dela, geram uma **tarefa de correção nova**, no mesmo ciclo.
 
 | Tentativa | Quem | Observação |
 |---|---|---|
@@ -42,7 +42,7 @@ Se a 2ª tentativa também falhar, o fluxo para e espera o usuário, com o que f
 
 ## Teto de tentativas
 
-No máximo **2 tentativas do Sonnet por tarefa**, com uma orientação do Opus entre elas. Não há terceira tentativa. Tarefa que começou em Opus por exigir decisão (critério 1) tem uma só tentativa: se falhar, para e volta ao usuário. Correção de review é uma tarefa nova, com suas próprias 2 tentativas.
+No máximo **2 tentativas do Sonnet por tarefa**, com uma orientação do Opus entre elas. Não há terceira tentativa. Tarefa que começou em Opus por exigir decisão (critério 1) tem uma só tentativa: se falhar, para e volta ao usuário. Correção de review, de eval ou pedida pelo usuário é uma tarefa nova, com suas próprias 2 tentativas. O total continua limitado: cada correção tem no máximo 2 tentativas, e as rodadas de review são limitadas por `max_rounds` (padrão 2). Numa issue com plano, toda correção de código passa pelo `/implementar`; o Opus não edita esse código por nenhum caminho.
 
 ## Relação com o modelo do Codex
 

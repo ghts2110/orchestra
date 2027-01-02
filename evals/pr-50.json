@@ -9,15 +9,15 @@
     "docs/roteamento-de-modelo.md"
   ],
   "criterios": [
-    "Cada tarefa de implementação do plano é executada por um subagente Sonnet, uma por vez e sem escrita em paralelo, e o subagente devolve apenas um resumo.",
-    "Quando o Sonnet falha numa tarefa, o Opus só orienta a próxima tentativa, sem editar código, e o Sonnet tenta de novo; se falhar de novo, o fluxo para e espera o usuário."
+    "Numa issue com plano, toda implementação, inclusive correção de review ou de eval, é feita por um subagente Sonnet, uma tarefa por vez e sem escrita em paralelo, que devolve só um resumo; o Opus não edita esse código por nenhum caminho.",
+    "Se uma tentativa do Sonnet falha na conferência da tarefa, o Opus só orienta, sem editar código, e o Sonnet tenta mais uma vez; se falhar de novo, o fluxo para e espera o usuário. Correção posterior (review, eval) é tarefa nova, com suas próprias 2 tentativas, nesse mesmo ciclo."
   ],
   "plano_sha": "",
   "ultima": {
     "k": 3,
     "criterios": [
       "Cada tarefa de implementação do plano é executada por um subagente Sonnet, uma por vez e sem escrita em paralelo, e o subagente devolve apenas um resumo.",
-      "O Opus só edita código de uma tarefa após duas tentativas malsucedidas do Sonnet nessa mesma tarefa."
+      "Quando o Sonnet falha numa tarefa, o Opus só orienta a próxima tentativa, sem editar código, e o Sonnet tenta de novo; se falhar de novo, o fluxo para e espera o usuário."
     ],
     "ok": [
       2,
