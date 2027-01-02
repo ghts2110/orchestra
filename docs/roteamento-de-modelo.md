@@ -14,19 +14,20 @@ O padrão é o **menor modelo que dá conta**. Opus não é o padrão global: é
 
 ## Critérios para escolher
 
-Aplique na ordem; o primeiro que casar define o modelo. Os números são ponto de partida e podem ser ajustados aqui, num lugar só.
+Aplique na ordem; o primeiro que casar define o modelo. Os números são ponto de partida e podem ser ajustados aqui, num lugar só. Quem planeja (Opus) estima arquivos e linhas ao quebrar o pedido; se o diff real passar do estimado e cruzar um limite, a tarefa sobe de nível na hora, sem contar como tentativa.
 
 1. **Há decisão a tomar** (escopo ambíguo, mais de uma abordagem, plano a montar, conflito entre agentes): **Opus**.
-2. **Toca área com eval guardada** (existe `evals/pr-<n>.json` relacionada aos arquivos alterados): **Sonnet** no mínimo, nunca Haiku. Regressão nessa área é detectada, mas custa uma rodada.
-3. **Diff estimado acima de 3 arquivos ou acima de 100 linhas alteradas**: **Sonnet** no mínimo.
-4. **Tarefa fechada**: o enunciado diz exatamente o que mudar e onde, em até 3 arquivos e 100 linhas, sem lógica nova e sem eval relacionada: **Haiku**.
-5. **Qualquer outro caso de implementação**: **Sonnet**.
+2. **Já falhou antes**: a mesma tarefa falhou numa tentativa anterior (ver "Subir de modelo após falha"), ou o PR/issue já teve review procedente devolvido na área: **Sonnet** no mínimo, nunca Haiku.
+3. **Toca área com eval guardada**: algum `evals/pr-<n>.json` é apontado como relacionado aos arquivos alterados pelo mesmo mecanismo da regressão (`hooks/eval-relacionadas-schema.json`, ver "Regressão" no README): **Sonnet** no mínimo, nunca Haiku. Esses arquivos têm critérios que já foram cobrados, e uma falha custa uma rodada inteira.
+4. **Diff estimado acima de 3 arquivos ou acima de 100 linhas alteradas**: **Sonnet** no mínimo.
+5. **Tarefa fechada**: o enunciado já diz o arquivo e a mudança a fazer, em até 3 arquivos e 100 linhas, e nenhum dos critérios acima casou: **Haiku**.
+6. **Qualquer outro caso de implementação**: **Sonnet**.
 
 Na dúvida entre dois níveis, escolha o maior.
 
 ## Subir de modelo após falha
 
-Falha é: teste que não passa, critério de eval que falha, apontamento de review procedente que volta, ou resultado que foge do que a tarefa pedia.
+Falha é: teste que não passa, critério de eval que falha, ou apontamento de review procedente devolvido. "Resultado que foge do que a tarefa pedia" também conta, mas só quem julga é o Opus (ao revisar) ou um teste/eval; o próprio modelo que implementou não se declara falho nem correto.
 
 | Quem falhou | Próxima tentativa |
 |---|---|
@@ -34,13 +35,13 @@ Falha é: teste que não passa, critério de eval que falha, apontamento de revi
 | Sonnet | Opus |
 | Opus | Para e pergunta ao usuário |
 
-A tentativa seguinte leva o que a anterior produziu e o motivo da falha (saída do teste, critério que falhou); não recomeça do zero às cegas.
+A tentativa seguinte leva o que a anterior produziu e o motivo da falha (saída do teste, critério que falhou); não recomeça do zero às cegas. Quando o Opus entra depois de uma falha, ele diagnostica e corrige (ou replaneja, se o plano era o problema): esta é a exceção à regra de que o Opus não implementa.
 
 ## Teto de tentativas
 
-No máximo **2 tentativas por tarefa**, somando todos os modelos: a primeira no modelo escolhido pelos critérios e, se falhar, uma no modelo acima. Se a segunda também falhar, a tarefa para e é devolvida ao usuário com o que foi tentado, o modelo de cada tentativa e o motivo de cada falha. Não há terceira tentativa automática, nem repetir no mesmo modelo.
+No máximo **2 tentativas por tarefa**, somando todos os modelos: a primeira no modelo escolhido pelos critérios e, se falhar, uma no modelo acima da tabela. Se a segunda também falhar, a tarefa para e é devolvida ao usuário com o que foi tentado, o modelo de cada tentativa e o motivo de cada falha. Não há terceira tentativa automática, nem repetir no mesmo modelo.
 
-Uma tarefa que começa direto em Opus (critério 1) tem só uma tentativa antes de parar, já que não há modelo acima.
+Por isso, na prática, só duas linhas da tabela se usam por tarefa: Haiku seguido de Sonnet, ou Sonnet seguido de Opus. A linha "Opus, para e pergunta" vale quando o Opus foi a primeira tentativa: aí há uma só tentativa antes de parar.
 
 ## Relação com o modelo do Codex
 
