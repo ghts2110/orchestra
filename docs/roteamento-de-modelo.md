@@ -14,11 +14,11 @@ O padrão é o **menor modelo que dá conta**. Opus não é o padrão global: é
 
 ## Critérios para escolher
 
-Aplique na ordem; o primeiro que casar define o modelo. Os números são ponto de partida e podem ser ajustados aqui, num lugar só. Quem planeja (Opus) estima arquivos e linhas ao quebrar o pedido; se o diff real passar do estimado e cruzar um limite, a tarefa sobe de nível na hora, sem contar como tentativa.
+Aplique na ordem; o primeiro que casar define o modelo. Os números são ponto de partida e podem ser ajustados aqui, num lugar só. Quem planeja (Opus) estima arquivos e linhas ao quebrar o pedido; se o diff real passar do estimado e cruzar um limite, a tarefa sobe de nível; só não conta como tentativa a troca feita com o trabalho ainda em andamento, e toda implementação já entregue conta.
 
 1. **Há decisão a tomar** (escopo ambíguo, mais de uma abordagem, plano a montar, conflito entre agentes): **Opus**.
 2. **Já falhou antes**: a mesma tarefa falhou numa tentativa anterior (ver "Subir de modelo após falha"), ou o PR/issue já teve review procedente devolvido na área: **Sonnet** no mínimo, nunca Haiku.
-3. **Toca área com eval guardada**: algum `evals/pr-<n>.json` é apontado como relacionado aos arquivos alterados pelo mesmo mecanismo da regressão (`hooks/eval-relacionadas-schema.json`, ver "Regressão" no README): **Sonnet** no mínimo, nunca Haiku. Esses arquivos têm critérios que já foram cobrados, e uma falha custa uma rodada inteira.
+3. **Toca área com eval guardada**: algum `evals/pr-<n>.json` é apontado como relacionado aos arquivos alterados pelos mesmos critérios da regressão (`hooks/eval-relacionadas-schema.json`, ver "Regressão" no README). Como ainda não há diff, o planejador aplica esses critérios aos arquivos e áreas previstos no plano: **Sonnet** no mínimo, nunca Haiku. Esses arquivos têm critérios que já foram cobrados, e uma falha custa uma rodada inteira.
 4. **Diff estimado acima de 3 arquivos ou acima de 100 linhas alteradas**: **Sonnet** no mínimo.
 5. **Tarefa fechada**: o enunciado já diz o arquivo e a mudança a fazer, em até 3 arquivos e 100 linhas, e nenhum dos critérios acima casou: **Haiku**.
 6. **Qualquer outro caso de implementação**: **Sonnet**.
