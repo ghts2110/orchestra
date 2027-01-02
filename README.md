@@ -16,7 +16,7 @@ Qual modelo faz o quê, a regra do único escritor e o teto de 2 tentativas do S
 
 `/planejar <issue>` roda um agente Opus que lê a issue e o código, quebra o trabalho em tarefas, estima arquivos e linhas de cada uma, escolhe o modelo (Sonnet para implementar, Opus onde há decisão) pelos critérios de [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md) e escreve os critérios de aceite. O plano é gravado como comentário na própria issue (marcador `<!-- orchestra:plano -->`; replanejar atualiza o comentário em vez de criar outro). Os critérios de aceite são a base da eval pass^k do PR. O comando é instalado nos outros repositórios por `hooks/install-commands.sh`, como o `/avaliar-review`.
 
-O `/go` (global, em `~/.claude/commands/go.md`) chama o `/planejar` antes de implementar quando `~/.claude/commands/planejar.md` existe; se o clone do orchestra for apagado, o symlink quebra e o `/go` segue sem planejamento. Com plano, um subagente Sonnet executa cada tarefa, uma por vez, e o Opus só edita depois de 2 falhas do Sonnet na mesma tarefa (`docs/roteamento-de-modelo.md`).
+O `/go` (global, em `~/.claude/commands/go.md`) chama o `/planejar` antes de implementar quando `~/.claude/commands/planejar.md` existe; se o clone do orchestra for apagado, o symlink quebra e o `/go` segue sem planejamento. Com plano, o `/implementar` (`.claude/commands/implementar.md`, instalado por `hooks/install-commands.sh`, e chamado pelo `/go` quando existe) dispara um subagente Sonnet por tarefa, uma por vez, e o Opus só edita depois de 2 falhas do Sonnet na mesma tarefa (`docs/roteamento-de-modelo.md`). Correção de review também passa por ele.
 
 ## Review automático do Codex
 
@@ -125,4 +125,4 @@ O Codex extrai os critérios da issue vinculada (ou da descrição do PR), julga
 
 ## Status
 
-Em andamento: o ciclo de review Claude ↔ Codex nos PRs já funciona; o planejamento (item 1) é o `/planejar`, chamado pelo `/go` quando instalado; a execução por modelos (item 2) já roda no `/go` a partir do plano, mas ainda sem medição em issues reais.
+Em andamento: o ciclo de review Claude ↔ Codex nos PRs já funciona; o planejamento (item 1) é o `/planejar`, chamado pelo `/go` quando instalado; a execução por modelos (item 2) já roda no `/implementar`, chamado pelo `/go` a partir do plano, mas ainda sem medição em issues reais.

@@ -1,0 +1,29 @@
+{
+  "id": "pr-50",
+  "titulo": "Roteamento - Sonnet como único escritor da implementação",
+  "arquivos": [
+    ".claude/commands/planejar.md",
+    "README.md",
+    "docs/roteamento-de-modelo.md"
+  ],
+  "criterios": [
+    "Cada tarefa de implementação do plano é executada por um subagente Sonnet, uma por vez e sem escrita em paralelo, e o subagente devolve apenas um resumo.",
+    "O Opus só edita código de uma tarefa após duas tentativas malsucedidas do Sonnet nessa mesma tarefa."
+  ],
+  "plano_sha": "",
+  "ultima": {
+    "k": 3,
+    "criterios": [
+      "Cada tarefa de implementação do plano é executada por um subagente Sonnet, uma por vez e sem escrita em paralelo, e o subagente devolve apenas um resumo.",
+      "O Opus só edita código de uma tarefa após duas tentativas malsucedidas do Sonnet nessa mesma tarefa."
+    ],
+    "ok": [
+      0,
+      0
+    ],
+    "antes": [
+      0,
+      0
+    ]
+  }
+}

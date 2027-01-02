@@ -6,7 +6,7 @@ O padrão é o **menor modelo que dá conta**. Opus não é o padrão global: é
 
 ## Único escritor
 
-Só um agente escreve código por vez. As tarefas do plano são implementadas uma de cada vez, em ordem, cada uma por um subagente **Sonnet** que devolve só um resumo (o que mudou, em quais arquivos, resultado dos testes), sem colar o código de volta. Assim o contexto do Opus não cresce a cada rodada, e não há escrita em paralelo, que gera decisões conflitantes. O Opus só edita código depois que o Sonnet falhou 2 vezes na mesma tarefa (ver "Escalonamento após falha").
+Só um agente escreve código por vez (regra executada por `.claude/commands/implementar.md`). As tarefas do plano são implementadas uma de cada vez, em ordem, cada uma por um subagente **Sonnet** que devolve só um resumo (o que mudou, em quais arquivos, resultado dos testes), sem colar o código de volta. Assim o contexto do Opus não cresce a cada rodada, e não há escrita em paralelo, que gera decisões conflitantes. O Opus só edita código depois que o Sonnet falhou 2 vezes na mesma tarefa (ver "Escalonamento após falha").
 
 ## Papéis
 

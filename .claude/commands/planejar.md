@@ -37,4 +37,4 @@ Os caminhos `docs/...` abaixo são do clone do orchestra; as `evals/pr-*.json` s
    Use heredoc de delimitador entre aspas para o corpo (texto literal: crases e `$` não são interpretados).
 5. **Reporte:** link do comentário e, em uma linha, a distribuição de modelos (ex.: "3 tarefas: 2 Sonnet, 1 Opus"). Sem repetir o plano no chat.
 
-Quem implementa depois segue o plano: cada tarefa de implementação vai a um subagente Sonnet, uma por vez, que devolve só um resumo, e as marcadas Opus (decisão) o Opus faz direto; o Opus só edita depois de 2 falhas do Sonnet na mesma tarefa, como em `docs/roteamento-de-modelo.md`.
+Quem executa o plano é o `/implementar` (`.claude/commands/implementar.md`), chamado pelo `/go`: cada tarefa de implementação vai a um subagente Sonnet, uma por vez, que devolve só um resumo, e as marcadas Opus (decisão) o Opus faz direto; o Opus só edita depois de 2 falhas do Sonnet na mesma tarefa, como em `docs/roteamento-de-modelo.md`.
