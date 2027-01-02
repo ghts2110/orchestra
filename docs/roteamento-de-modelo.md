@@ -20,7 +20,7 @@ Só um agente escreve código por vez. As tarefas do plano são implementadas um
 
 Aplique na ordem; o primeiro que casar define o modelo. Quem planeja (Opus) ainda estima arquivos e linhas de cada tarefa, para ordenar o trabalho e dar para comparar com o diff real.
 
-1. **Há decisão a tomar** (escopo ambíguo, mais de uma abordagem, plano a montar, conflito entre agentes): **Opus**.
+1. **Há decisão a tomar** (escopo ambíguo, mais de uma abordagem, plano a montar, conflito entre agentes): **Opus**. A decisão é uma tarefa à parte da implementação: o Opus decide, e o que decidiu vira tarefa de implementação do Sonnet.
 2. **Qualquer outra implementação** (escrever ou alterar código, testes ou documentação): **Sonnet**, sozinho e uma tarefa por vez. Vale também para tarefa pequena ou mecânica, para haver um único escritor.
 3. **Só coletar informação** (listar, contar, extrair, sem editar nada): **Haiku**.
 
@@ -42,7 +42,7 @@ Se o Opus também não resolver, a tarefa para e é devolvida ao usuário com o 
 
 ## Teto de tentativas
 
-No máximo **2 tentativas do Sonnet por tarefa**, mais a intervenção do Opus depois da 2ª falha. Não há terceira tentativa do Sonnet. Tarefa que começou em Opus por exigir decisão (critério 1) tem uma só tentativa: se falhar, para e volta ao usuário.
+No máximo **2 tentativas do Sonnet por tarefa**, mais a intervenção do Opus depois da 2ª falha. Não há terceira tentativa do Sonnet. Tarefa que começou em Opus por exigir decisão (critério 1) tem uma só tentativa: se falhar, para e volta ao usuário. Correção de review que aponta falha de uma tarefa já implementada retoma a contagem dessa tarefa, em vez de abrir um ciclo novo de 2 tentativas.
 
 ## Relação com o modelo do Codex
 
