@@ -16,7 +16,7 @@ Qual modelo faz o quê, a regra do único escritor e o teto de 2 tentativas do S
 
 `/planejar <issue>` roda um agente Opus que lê a issue e o código, quebra o trabalho em tarefas, estima arquivos e linhas de cada uma, escolhe o modelo (Sonnet para implementar, Opus onde há decisão) pelos critérios de [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md) e escreve os critérios de aceite. O plano é gravado como comentário na própria issue (marcador `<!-- orchestra:plano -->`; replanejar atualiza o comentário em vez de criar outro). Os critérios de aceite são a base da eval pass^k do PR. O comando é instalado nos outros repositórios por `hooks/install-commands.sh`, como o `/avaliar-review`.
 
-O `/go` (global, em `~/.claude/commands/go.md`) chama o `/planejar` antes de implementar quando `~/.claude/commands/planejar.md` existe; se o clone do orchestra for apagado, o symlink quebra e o `/go` segue sem planejamento. Com plano, o `/implementar` (`.claude/commands/implementar.md`, instalado por `hooks/install-commands.sh`, e chamado pelo `/go` quando existe) dispara um subagente Sonnet por tarefa, uma por vez, e o Opus só edita depois de 2 falhas do Sonnet na mesma tarefa (`docs/roteamento-de-modelo.md`). Correção de review também passa por ele.
+`/implementar <issue>` (`.claude/commands/implementar.md`, instalado por `hooks/install-commands.sh`) é o ponto de entrada da execução e basta por si só: com o plano gravado na issue, dispara um subagente Sonnet por tarefa, uma por vez, e o Opus só edita depois de 2 falhas do Sonnet na mesma tarefa (`docs/roteamento-de-modelo.md`). Tarefa marcada Opus (decisão) o Opus só decide; a implementação vira tarefa Sonnet. Correção de review também passa por ele (`/avaliar-review` nunca edita direto quando a issue tem plano). O `/go` global (`~/.claude/commands/go.md`, fora do repo) é só um atalho opcional que chama `/planejar` e `/implementar` quando instalados; a garantia do único escritor vale pelo `/implementar`.
 
 ## Review automático do Codex
 
@@ -73,7 +73,7 @@ Sem copiar o hook: mantenha **um** clone do orchestra na `main` e registre o hoo
 {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/caminho/para/orchestra/hooks/codex-review-on-pr.sh"}]}]}}
 ```
 
-Pronto: todo PR aberto com `gh pr create` em qualquer repositório passa pelo review (desligue onde não quiser, como acima). Para ter o `/avaliar-review` e o `/planejar` nos outros projetos, rode `hooks/install-commands.sh` no clone: ele cria em `~/.claude/commands/` um symlink para cada comando de `.claude/commands/` (o repositório é a única fonte de verdade; um arquivo comum com o mesmo nome vira `.bak`). Atualizar o clone (`git pull`) atualiza o comando em todos os repositórios; só rode o script de novo ao adicionar um comando. Comandos globais que não estão em `.claude/commands/` do repositório não são tocados: a fonte única vale só para os que estão lá.
+Pronto: todo PR aberto com `gh pr create` em qualquer repositório passa pelo review (desligue onde não quiser, como acima). Para ter o `/avaliar-review`, o `/planejar` e o `/implementar` nos outros projetos, rode `hooks/install-commands.sh` no clone: ele cria em `~/.claude/commands/` um symlink para cada comando de `.claude/commands/` (o repositório é a única fonte de verdade; um arquivo comum com o mesmo nome vira `.bak`). Atualizar o clone (`git pull`) atualiza o comando em todos os repositórios; rode o script de novo ao adicionar um comando (instalações anteriores ao `/implementar` precisam disso para tê-lo). Comandos globais que não estão em `.claude/commands/` do repositório não são tocados: a fonte única vale só para os que estão lá.
 
 No próprio orchestra o hook já está registrado em `.claude/settings.json`; não registre também no global, senão ele roda duas vezes. Sem `codex` ou `jq` no PATH, o PR abre normalmente.
 
@@ -125,4 +125,4 @@ O Codex extrai os critérios da issue vinculada (ou da descrição do PR), julga
 
 ## Status
 
-Em andamento: o ciclo de review Claude ↔ Codex nos PRs já funciona; o planejamento (item 1) é o `/planejar`, chamado pelo `/go` quando instalado; a execução por modelos (item 2) já roda no `/implementar`, chamado pelo `/go` a partir do plano, mas ainda sem medição em issues reais.
+Em andamento: o ciclo de review Claude ↔ Codex nos PRs já funciona; o planejamento (item 1) é o `/planejar`; a execução por modelos (item 2) já roda no `/implementar` a partir do plano, mas ainda sem medição em issues reais.

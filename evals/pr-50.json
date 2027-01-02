@@ -2,6 +2,8 @@
   "id": "pr-50",
   "titulo": "Roteamento - Sonnet como único escritor da implementação",
   "arquivos": [
+    ".claude/commands/avaliar-review.md",
+    ".claude/commands/implementar.md",
     ".claude/commands/planejar.md",
     "README.md",
     "docs/roteamento-de-modelo.md"
