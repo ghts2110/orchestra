@@ -42,7 +42,7 @@ Se a 2ª tentativa também falhar, o fluxo para e espera o usuário, com o que f
 
 ## Teto de tentativas
 
-No máximo **2 tentativas do Sonnet por tarefa**, com uma orientação do Opus entre elas. Não há terceira tentativa. Tarefa que começou em Opus por exigir decisão (critério 1) tem uma só tentativa: se falhar, para e volta ao usuário. Correção de review, de eval ou pedida pelo usuário é uma tarefa nova, com suas próprias 2 tentativas. O total continua limitado: cada correção tem no máximo 2 tentativas, e as rodadas de review são limitadas por `max_rounds` (padrão 2). Numa issue com plano, toda correção de código passa pelo `/implementar`; o Opus não edita esse código por nenhum caminho.
+No máximo **2 tentativas do Sonnet por tarefa**, com uma orientação do Opus entre elas. Não há terceira tentativa. Tarefa que começou em Opus por exigir decisão (critério 1) tem uma só tentativa: se falhar, para e volta ao usuário. Correção de review, de eval ou pedida pelo usuário é uma tarefa nova, com suas próprias 2 tentativas. O total continua limitado: cada correção tem no máximo 2 tentativas, e as rodadas de review são limitadas por `max_rounds` (padrão 2). Numa issue com plano, toda correção de código passa pelo `/implementar` (o `/avaliar-review` encaminha a ele as de review e de eval); o Opus não edita esse código. A garantia é dos comandos versionados neste repo; o `/go` global é um atalho fora dela (ver README).
 
 ## Relação com o modelo do Codex
 
