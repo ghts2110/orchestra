@@ -126,12 +126,14 @@ if [[ -f "$guard" ]]; then
   # Plano vigente na issue (último comentário `<!-- orchestra:plano -->` do contexto, antes dos comentários inline):
   # se a seção "Critérios de aceite" dele difere da lista guardada, a do plano vale. `ultima` casa pelo texto,
   # então critério igual mantém o resultado guardado e o novo ou reescrito roda.
-  plano_crit="$(awk '/^---- (COMENTÁRIOS INLINE E RESPOSTAS|DIFF) ----$/ {exit}
-    /^@[^ :]+: <!-- orchestra:plano -->/ {plano=1; sec=0; lista=""; next}
-    plano && /^(@[^ :]+: |---- )/ {plano=0}
-    plano && /^### / {sec = ($0 ~ /^### Critérios de aceite/)}
-    plano && sec && /^- \[[ xX]\] / {sub(/^- \[[ xX]\] /, ""); lista = lista $0 "\n"}
-    END {printf "%s", lista}' "$ctx")"
+  plano_crit="$(awk '/^---- / {iss = ($0 ~ /^---- ISSUE /); plano=0; next}
+    iss && /^@[^ :]+: <!-- orchestra:plano -->/ {plano=1; sec=0; lista=""; item=""; next}
+    iss && /^@[^ :]+: / {plano=0}
+    plano && /^### / {if (item != "") lista = lista item "\n"; item=""; sec = ($0 ~ /^### Critérios de aceite/); next}
+    plano && sec && /^- / {if (item != "") lista = lista item "\n"; item=$0; sub(/^- (\[[ xX]\] )?/, "", item); next}
+    plano && sec && /^[ \t]+[^ \t]/ && item != "" {c=$0; sub(/^[ \t]+/, "", c); item = item " " c; next}
+    plano && sec && item != "" {lista = lista item "\n"; item=""}
+    END {if (item != "") lista = lista item "\n"; printf "%s", lista}' "$ctx")"
   if [[ -n "$plano_crit" ]]; then
     plano_json="$(jq -Rn '[inputs | select(length > 0)]' <<<"$plano_crit")" || die "não consegui ler os critérios do plano da issue" "critérios do plano ilegíveis"
     if [[ "$(jq -c . "$crit")" != "$(jq -c '{criterios: .}' <<<"$plano_json")" ]]; then
