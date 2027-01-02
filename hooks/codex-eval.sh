@@ -122,25 +122,23 @@ if [[ -f "$guard" ]]; then
   ultima="$(jq -ce '(.ultima // {}) as $u | {k: ($u.k // 0), criterios: ($u.criterios // []), ok: ($u.ok // []), antes: ($u.antes // [])}
     | select((.k | type == "number") and (.criterios | type == "array") and (.ok | type == "array" and all(.[]; type == "number")) and (.antes | type == "array"))' "$guard" 2>/dev/null)" \
     || die "evals/pr-$pr_num.json inválida: 'ultima' malformada" "evals/pr-$pr_num.json inválida"
-  echo "Reaproveitando os critérios de evals/pr-$pr_num.json." >&2
-  # Plano vigente na issue (último comentário `<!-- orchestra:plano -->` do contexto, antes dos comentários inline):
-  # se a seção "Critérios de aceite" dele difere da lista guardada, a do plano vale. `ultima` casa pelo texto,
-  # então critério igual mantém o resultado guardado e o novo ou reescrito roda.
-  plano_crit="$(awk '/^---- / {iss = ($0 ~ /^---- ISSUE /); plano=0; next}
-    iss && /^@[^ :]+: <!-- orchestra:plano -->/ {plano=1; sec=0; lista=""; item=""; next}
-    iss && /^@[^ :]+: / {plano=0}
-    plano && /^### / {if (item != "") lista = lista item "\n"; item=""; sec = ($0 ~ /^### Critérios de aceite/); next}
-    plano && sec && /^- / {if (item != "") lista = lista item "\n"; item=$0; sub(/^- (\[[ xX]\] )?/, "", item); next}
-    plano && sec && /^[ \t]+[^ \t]/ && item != "" {c=$0; sub(/^[ \t]+/, "", c); item = item " " c; next}
-    plano && sec && item != "" {lista = lista item "\n"; item=""}
-    END {if (item != "") lista = lista item "\n"; printf "%s", lista}' "$ctx")"
-  if [[ -n "$plano_crit" ]]; then
-    plano_json="$(jq -Rn '[inputs | select(length > 0)]' <<<"$plano_crit")" || die "não consegui ler os critérios do plano da issue" "critérios do plano ilegíveis"
-    if [[ "$(jq -c . "$crit")" != "$(jq -c '{criterios: .}' <<<"$plano_json")" ]]; then
-      jq '{criterios: .}' <<<"$plano_json" >"$crit"
-      echo "Critérios do plano da issue diferem de evals/pr-$pr_num.json: o plano vale." >&2
-    fi
-  fi
+fi
+# Plano vigente: último comentário da issue vinculada cujo corpo começa com `<!-- orchestra:plano -->`, lido pelo gh
+# (dado estruturado, sem tentar separar comentários no texto do contexto). Plano novo ou alterado desde a eval guardada
+# (`plano_sha`) = o Codex extrai os critérios de novo; `ultima` casa pelo texto, então critério igual mantém o resultado.
+plano_sha=
+plano_txt=
+for n in $(gh pr view "$pr_url" --json closingIssuesReferences -q '.closingIssuesReferences[].url' 2>/dev/null); do
+  plano_txt+="$(gh issue view "$n" --json comments -q '[.comments[] | select(.body | startswith("<!-- orchestra:plano -->"))] | last | .body // empty' 2>/dev/null)"
+done
+[[ -z "$plano_txt" ]] || plano_sha="$(shasum -a 256 <<<"$plano_txt" | cut -c1-64)"
+reextrair=
+if [[ -f "$guard" ]]; then
+  [[ -z "$plano_sha" || "$plano_sha" == "$(jq -r '.plano_sha // ""' "$guard")" ]] && echo "Reaproveitando os critérios de evals/pr-$pr_num.json." >&2 \
+    || { reextrair=1; echo "Plano da issue novo ou alterado desde evals/pr-$pr_num.json: o Codex extrai os critérios de novo." >&2; }
+fi
+if [[ -f "$guard" && -z "$reextrair" ]]; then
+  :
 else
   echo "Codex extraindo os critérios do PR $pr_num..." >&2
   titulo "extraindo critérios"
@@ -322,12 +320,12 @@ desfecho="$(jq -r '.k as $k | (if .passou then "passou" else "falhou \([.criteri
   + ([.regressao[] | select(.integra and .fval > 0)] | if length > 0 then " · \(length) regressão(ões)" else "" end)' <<<"$res")"
 jq -r '.k as $k | (.criterios[] | "\(if .ok == $k then "✅" else "❌" end) \(.num). \(.criterio) (antes \(.antes)/\($k), depois \(.ok)/\($k))"), "", "eval \(if .passou then "passou" else "falhou" end)", (.regressao[] | "\(if .integra and .fval > 0 then "❌ regressão" elif .ok < $k then "⚠️ já falhava" else "✅" end): \(.eval) — \(.criterio)")' <<<"$res" >&2
 # Guarda os critérios em evals/ (editável, versionado), passando ou não, para as próximas evals de regressão.
-if [[ -z "$nada" ]]; then  # sem nada executado, a eval guardada já está certa
+if [[ -z "$nada" || -n "$reextrair" ]]; then  # sem nada executado e sem plano novo, a eval guardada já está certa
   mkdir -p "$root/evals" || die "não consegui criar evals/; eval registrada, mas os critérios não foram guardados" "evals/ não criado"
   jq -n --arg id "pr-$pr_num" --arg titulo "$(gh pr view "$pr_url" --json title -q .title 2>/dev/null)" \
-    --rawfile arq "$base-arquivos.txt" --slurpfile c "$crit" --argjson res "$res" \
+    --rawfile arq "$base-arquivos.txt" --slurpfile c "$crit" --argjson res "$res" --arg psha "$plano_sha" \
     '{id: $id, titulo: $titulo, arquivos: ($arq | split("\n") | map(select(length > 0))), criterios: $c[0].criterios,
-      ultima: {k: $res.k, criterios: $c[0].criterios, ok: [$res.criterios[].ok], antes: [$res.criterios[].antes]}}' >"$base-guardar.json" \
+      plano_sha: $psha, ultima: {k: $res.k, criterios: $c[0].criterios, ok: [$res.criterios[].ok], antes: [$res.criterios[].antes]}}' >"$base-guardar.json" \
     && mv "$base-guardar.json" "$root/evals/pr-$pr_num.json" \
     || die "não consegui gravar evals/pr-$pr_num.json; eval registrada, mas os critérios não foram guardados" "evals/pr-$pr_num.json não gravado"
   echo "evals/pr-$pr_num.json guardada: faça commit e push dela." >&2
