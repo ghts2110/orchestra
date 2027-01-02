@@ -5,18 +5,18 @@ Uma ferramenta para fazer várias IAs trabalharem juntas numa mesma tarefa.
 Você pede uma coisa e o fluxo roda sozinho:
 
 1. **Planejamento:** um modelo mais forte (Opus) quebra o pedido em tarefas.
-2. **Execução:** as tarefas simples vão para um modelo leve (Haiku) e as difíceis para um intermediário (Sonnet).
+2. **Execução:** um único escritor, o Sonnet, implementa as tarefas uma por vez e devolve só um resumo; o Opus só edita código se o Sonnet falhar 2 vezes na mesma tarefa.
 3. **Revisão:** outra IA (Codex) revisa tudo o que foi implementado e sugere mudanças.
 4. **Consenso:** os agentes discutem as sugestões, com um número limitado de rodadas, até concordarem.
 5. **Entrega:** você recebe o resultado final.
 
-Qual modelo faz o quê, quando subir de modelo após falha e o teto de 2 tentativas por tarefa estão em [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md).
+Qual modelo faz o quê, a regra do único escritor e o teto de 2 tentativas do Sonnet por tarefa estão em [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md).
 
 ## Planejamento (`/planejar`)
 
-`/planejar <issue>` roda um agente Opus que lê a issue e o código, quebra o trabalho em tarefas, estima arquivos e linhas de cada uma, escolhe o modelo (Haiku, Sonnet ou Opus) pelos critérios de [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md) e escreve os critérios de aceite. O plano é gravado como comentário na própria issue (marcador `<!-- orchestra:plano -->`; replanejar atualiza o comentário em vez de criar outro). Os critérios de aceite são a base da eval pass^k do PR. O comando é instalado nos outros repositórios por `hooks/install-commands.sh`, como o `/avaliar-review`.
+`/planejar <issue>` roda um agente Opus que lê a issue e o código, quebra o trabalho em tarefas, estima arquivos e linhas de cada uma, escolhe o modelo (Sonnet para implementar, Opus onde há decisão) pelos critérios de [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md) e escreve os critérios de aceite. O plano é gravado como comentário na própria issue (marcador `<!-- orchestra:plano -->`; replanejar atualiza o comentário em vez de criar outro). Os critérios de aceite são a base da eval pass^k do PR. O comando é instalado nos outros repositórios por `hooks/install-commands.sh`, como o `/avaliar-review`.
 
-O `/go` (global, em `~/.claude/commands/go.md`) chama o `/planejar` antes de implementar quando `~/.claude/commands/planejar.md` existe; se o clone do orchestra for apagado, o symlink quebra e o `/go` segue sem planejamento. Com plano, outro agente executa cada tarefa no modelo da tabela, com o teto de 2 tentativas e a subida de modelo após falha de `docs/roteamento-de-modelo.md`.
+O `/go` (global, em `~/.claude/commands/go.md`) chama o `/planejar` antes de implementar quando `~/.claude/commands/planejar.md` existe; se o clone do orchestra for apagado, o symlink quebra e o `/go` segue sem planejamento. Com plano, um subagente Sonnet executa cada tarefa, uma por vez, e o Opus só edita depois de 2 falhas do Sonnet na mesma tarefa (`docs/roteamento-de-modelo.md`).
 
 ## Review automático do Codex
 
