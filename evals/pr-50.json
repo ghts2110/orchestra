@@ -1,0 +1,31 @@
+{
+  "id": "pr-50",
+  "titulo": "Roteamento - Sonnet como único escritor da implementação",
+  "arquivos": [
+    ".claude/commands/avaliar-review.md",
+    ".claude/commands/implementar.md",
+    ".claude/commands/planejar.md",
+    "README.md",
+    "docs/roteamento-de-modelo.md"
+  ],
+  "criterios": [
+    "No `/implementar`, numa issue com plano, toda implementação, inclusive a correção de review ou de eval que o `/avaliar-review` encaminha a ele, é feita por um subagente Sonnet, uma tarefa por vez e sem escrita em paralelo, que devolve só um resumo; nem o `/implementar` nem o `/avaliar-review` deixam o Opus editar esse código.",
+    "No `/implementar`, se uma tentativa do Sonnet falha na conferência da tarefa, o Opus só orienta, sem editar código, e o Sonnet tenta mais uma vez; se falhar de novo, o fluxo para e espera o usuário. Correção posterior (review, eval) é tarefa nova, com suas próprias 2 tentativas, nesse mesmo ciclo."
+  ],
+  "plano_sha": "",
+  "ultima": {
+    "k": 3,
+    "criterios": [
+      "No `/implementar`, numa issue com plano, toda implementação, inclusive a correção de review ou de eval que o `/avaliar-review` encaminha a ele, é feita por um subagente Sonnet, uma tarefa por vez e sem escrita em paralelo, que devolve só um resumo; nem o `/implementar` nem o `/avaliar-review` deixam o Opus editar esse código.",
+      "No `/implementar`, se uma tentativa do Sonnet falha na conferência da tarefa, o Opus só orienta, sem editar código, e o Sonnet tenta mais uma vez; se falhar de novo, o fluxo para e espera o usuário. Correção posterior (review, eval) é tarefa nova, com suas próprias 2 tentativas, nesse mesmo ciclo."
+    ],
+    "ok": [
+      0,
+      3
+    ],
+    "antes": [
+      0,
+      0
+    ]
+  }
+}
