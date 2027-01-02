@@ -10,12 +10,13 @@
 # comentários inline por codex-review-run.sh, que ao final grava
 # $TMPDIR/orchestra-codex-review/<dono>_<repo>-pr-<n>-<stamp>.ready com a URL do review.
 #
-# Desligado por padrão. Para ligar (a primeira que estiver definida vence):
-#   1. env ORCHESTRA_CODEX_REVIEW=1|0 (também aceita true/false/on/off);
-#   2. git config do repositório:  git config orchestra.codexReview true
-#   3. git config global:          git config --global orchestra.codexReview true
-# Desligado ou sem configuração: não faz nada. Para usar em outro repositório,
-# registre este hook no ~/.claude/settings.json (ver README).
+# Ligado por padrão, em qualquer repositório onde o hook estiver registrado. Para
+# desligar (a primeira que estiver definida vence):
+#   1. env ORCHESTRA_CODEX_REVIEW=0|1 (também aceita false/true/off/on);
+#   2. git config do repositório:  git config orchestra.codexReview false
+#   3. git config global:          git config --global orchestra.codexReview false
+# Sem configuração: liga. Para valer em outros repositórios, registre este hook
+# no ~/.claude/settings.json (ver README). O modelo do Codex vem de codex-model.sh.
 
 set -uo pipefail
 
@@ -38,7 +39,7 @@ else
 fi
 [[ -n "$pr_url" ]] || exit 0
 
-# Gate: o review automático só roda onde foi habilitado (o uso manual passa direto).
+# Gate: o review automático roda, salvo onde foi desligado (o uso manual passa direto).
 if [[ -z "${manual:-}" ]]; then
   enabled="${ORCHESTRA_CODEX_REVIEW:-}"
   case "$(tr '[:upper:]' '[:lower:]' <<<"$enabled")" in
@@ -53,7 +54,7 @@ if [[ -z "${manual:-}" ]]; then
         url="${url%.git}"; url="${url#*github.com[:/]}"
         [[ "$(tr '[:upper:]' '[:lower:]' <<<"$url")" == "$(tr '[:upper:]' '[:lower:]' <<<"$slug")" ]] && { scope=--includes; break; }
       done < <(git -C "${cwd:-$PWD}" remote -v 2>/dev/null | grep -i 'github\.com')
-      [[ "$(git -C "${cwd:-$PWD}" config $scope --type=bool --get orchestra.codexReview 2>/dev/null)" == true ]] || exit 0 ;;
+      if [[ "$(git -C "${cwd:-$PWD}" config $scope --type=bool --get orchestra.codexReview 2>/dev/null)" == false ]]; then exit 0; fi ;;
   esac
 fi
 
