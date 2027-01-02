@@ -16,7 +16,7 @@ Ao abrir um PR com `gh pr create`, o hook `hooks/codex-review-on-pr.sh` aciona o
 
 ### Modelo do Codex
 
-O review e a eval usam um modelo fixo, definido em `hooks/codex-model.sh` (padrão `gpt-6.3-astra`), para custo e qualidade não variarem com o padrão do CLI. Para trocar, edite o padrão do arquivo ou defina `ORCHESTRA_CODEX_MODEL` no ambiente.
+O review e a eval usam modelo e esforço de raciocínio fixos, definidos em `hooks/codex-model.sh` (padrão `gpt-6.2-sol` em `medium`: perto do `gpt-6.3-astra` por um quinto do preço por token), para custo e qualidade não variarem com o padrão do CLI. Para trocar, edite os padrões do arquivo ou defina `ORCHESTRA_CODEX_MODEL` e `ORCHESTRA_CODEX_EFFORT` no ambiente.
 
 ### Comandos
 

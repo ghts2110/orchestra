@@ -105,7 +105,7 @@ ctx_antes="$base-antes.md"
 awk '/^---- (COMENTÁRIOS INLINE E RESPOSTAS|DIFF) ----$/ {exit} {print}' "$ctx" >"$ctx_antes"
 
 codex_json() { # <schema> <saída> <prompt> [cwd]
-  (cd "${4:-.}" && codex -m "$codex_model" -a never -s read-only exec --output-schema "$1" -o "$2" "$3" </dev/null >"$2.log" 2>&1) && jq -e . "$2" >/dev/null 2>&1
+  (cd "${4:-.}" && codex -m "$codex_model" -c "model_reasoning_effort=\"$codex_effort\"" -a never -s read-only exec --output-schema "$1" -o "$2" "$3" </dev/null >"$2.log" 2>&1) && jq -e . "$2" >/dev/null 2>&1
 }
 
 # 1. Critérios (extraídos uma vez, para todas as execuções julgarem a mesma lista).

@@ -85,7 +85,7 @@ run="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-review-run.sh"
 if [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] && command -v tmux >/dev/null; then
   # A janela do tmux herda o ambiente do servidor, não o do Claude: o modelo vai explícito.
   source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-model.sh"
-  printf -v cmd '%q ' env "ORCHESTRA_CODEX_MODEL=$codex_model" "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha"
+  printf -v cmd '%q ' env "ORCHESTRA_CODEX_MODEL=$codex_model" "ORCHESTRA_CODEX_EFFORT=$codex_effort" "$run" "$pr_url" "$ctx" "$cwd" "$dir" "$stamp" "$sha"
   # O tmux usa o shell padrão do usuário (zsh não tem `read -n1`): força bash.
   # O runner espera o hook marcar o pane (@hive_ok, até ~15s, mais que os ~5s do lock do hook) antes de começar: título inicial e @status ficam consistentes.
   printf -v inner 'for _ in $(seq 150); do [[ -n "$(tmux show -pqv @hive_ok 2>/dev/null)" ]] && break; sleep 0.1; done; %s; echo; read -rn1 -p "fim — tecle algo"' "$cmd"
