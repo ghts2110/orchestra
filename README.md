@@ -12,6 +12,10 @@ Você pede uma coisa e o fluxo roda sozinho:
 
 Qual modelo faz o quê, quando subir de modelo após falha e o teto de 2 tentativas por tarefa estão em [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md).
 
+## Planejamento (`/planejar`)
+
+`/planejar <issue>` roda um agente Opus que lê a issue e o código, quebra o trabalho em tarefas, estima arquivos e linhas de cada uma, escolhe o modelo (Haiku, Sonnet ou Opus) pelos critérios de [`docs/roteamento-de-modelo.md`](docs/roteamento-de-modelo.md) e escreve os critérios de aceite. O plano é gravado como comentário na própria issue (marcador `<!-- orchestra:plano -->`; replanejar atualiza o comentário em vez de criar outro). Os critérios de aceite são a base da eval pass^k do PR. O comando é instalado nos outros repositórios por `hooks/install-commands.sh`, como o `/avaliar-review`.
+
 ## Review automático do Codex
 
 Ao abrir um PR com `gh pr create`, o hook `hooks/codex-review-on-pr.sh` aciona o Codex para revisar. Vem **ligado**: vale em todo repositório onde o hook estiver registrado (ver "Usar em outros repositórios"), e você desliga onde não quiser.
@@ -119,4 +123,4 @@ O Codex extrai os critérios da issue vinculada (ou da descrição do PR), julga
 
 ## Status
 
-Em andamento: o ciclo de review Claude ↔ Codex nos PRs já funciona; planejamento e execução por modelos (itens 1 e 2 acima) ainda não foram implementados.
+Em andamento: o ciclo de review Claude ↔ Codex nos PRs já funciona; o planejamento (item 1) existe como `/planejar`, mas ainda não é chamado sozinho pelo `/go`; a execução por modelos (item 2) ainda não foi implementada.
