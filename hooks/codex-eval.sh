@@ -144,7 +144,7 @@ nada=; (( n > 0 )) || { nada=1; titulo "nada a executar (eval guardada sem crit�
 git diff --name-only "$mb" "$sha" -- . ":!evals" >"$base-arquivos.txt" 2>/dev/null || die "falha ao listar os arquivos do PR" "arquivos do PR não listados"
 guardadas="$base-guardadas.json"
 # Lidas do merge-base (worktree de antes): o PR não pode remover nem enfraquecer evals pra esconder regressão.
-if compgen -G "$wt/evals/*.json" >/dev/null; then
+if [[ -z "$nada" ]] && compgen -G "$wt/evals/*.json" >/dev/null; then  # sem nada a executar, não carrega as outras evals
   jq -s --arg own "pr-$pr_num" '[.[] | select(.id != null and .id != $own)]' "$wt"/evals/*.json >"$guardadas" \
     || die "evals/ com JSON inválido" "evals/ inválido"
 else
@@ -243,7 +243,7 @@ body="$(jq -r --arg sha "${sha:0:7}" --arg mb "${mb:0:7}" "
   \"\",
   \"| # | Critério | Antes | Execuções ok | pass^k |\",
   \"|---|---|---|---|---|\",
-  (.criterios[] | \"| \(.num) | \(.criterio | $cel) | \(.antes)/\(\$k) | \(.ok)/\(\$k) | \(if .ok == \$k then \"✅\" else \"❌\" end) |\"),
+  (.criterios[] | \"| \(.num) | \(.criterio | $cel) | \(.antes)/\(\$k) | \(.ok)/\(\$k) | \(if .ok == \$k then \"✅\" else \"❌\" end)\(if .reaproveitado then \" ♻️\" else \"\" end) |\"),
   (if .passou then empty else
     \"\", \"**Falhas**\", \"\",
     (.criterios[] | select(.ok < \$k) | \"- **\(.num)** — \(.falhas | map($cel) | join(\"; \"))\")
@@ -276,7 +276,7 @@ if [[ -n "$nada" ]]; then
   body="🧪 **Eval pass^k do Codex** — nada executado: a eval guardada \`evals/pr-$pr_num.json\` não tem critério falho (resultado da última eval, não deste commit \`${sha:0:7}\`)."$'\n\n'"${body#*$'\n'}"
 fi
 if (( reaproveitados > 0 )); then
-  body+=$'\n\n'"♻️ $reaproveitados de $ntot critério(s) reaproveitado(s) de \`evals/pr-$pr_num.json\`: já tinham passado na última eval e não rodaram de novo (colunas Antes/Execuções ok vêm dela)."
+  body+=$'\n\n'"♻️ $reaproveitados de $ntot critério(s) reaproveitado(s) de \`evals/pr-$pr_num.json\`: já tinham passado na última eval e não rodaram de novo (marcados com ♻️ na tabela; Antes/Execuções ok vêm dela)."
 fi
 
 # Reavaliação (issue #29): edita o comentário de eval mais recente do próprio usuário em vez de criar outro.
@@ -287,6 +287,7 @@ eu="$(gh api user -q .login)" || die "falha ao consultar o usuário do gh; eval 
 lista="$(gh api --paginate "repos/$repo_api/issues/$pr_num/comments")" || die "falha ao listar os comentários do PR; eval não registrada" "comentários não listados"
 cid="$(jq -rs --arg eu "$eu" '[.[][] | select(.user.login == $eu and (.body | startswith("🧪 **Eval pass^k do Codex**")))] | last | .id // empty' <<<"$lista")" \
   || die "falha ao ler os comentários do PR; eval não registrada" "comentários não lidos"
+[[ -z "$nada" ]] || cid=  # nada rodou: comentário novo, o relatório anterior (com a regressão) fica como está
 # O PR pode ter mudado durante os julgamentos e a busca do comentário: aí o resultado seria de um commit que já não é o do PR.
 now="$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null)"
 [[ "$now" == "$sha" ]] || die "o PR mudou durante a eval (${sha:0:7} → ${now:0:7}); eval não registrada, rode de novo" "PR mudou durante a eval"
